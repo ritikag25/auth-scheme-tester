@@ -1,0 +1,143 @@
+{
+  "_comment": "Fallback scheme definitions used when JAR inspection fails. The JAR inspector always takes precedence. Add/edit schemes freely — this file is the catch-all default.",
+  "schemes": {
+    "None": {
+      "grant_type": "N/A",
+      "required_properties": [],
+      "optional_properties": [],
+      "notes": "Anonymous access. No credentials required."
+    },
+    "Basic": {
+      "grant_type": "N/A",
+      "required_properties": ["User", "Password"],
+      "optional_properties": [],
+      "notes": "HTTP Basic authentication."
+    },
+    "Digest": {
+      "grant_type": "N/A",
+      "required_properties": ["User", "Password"],
+      "optional_properties": [],
+      "notes": "HTTP Digest authentication."
+    },
+    "NTLM": {
+      "grant_type": "N/A",
+      "required_properties": ["User", "Password", "Domain"],
+      "optional_properties": ["WorkStation"],
+      "notes": "Windows NTLM authentication."
+    },
+    "Negotiate": {
+      "grant_type": "N/A",
+      "required_properties": ["User", "Password"],
+      "optional_properties": ["Domain"],
+      "notes": "Kerberos/SPNEGO negotiation."
+    },
+    "Kerberos": {
+      "grant_type": "N/A",
+      "required_properties": ["KerberosSPN", "User", "Password"],
+      "optional_properties": ["KerberosRealm", "KerberosDelegation"],
+      "notes": "Kerberos authentication."
+    },
+    "Forms": {
+      "grant_type": "N/A",
+      "required_properties": ["User", "Password", "SharepointURL"],
+      "optional_properties": ["FormsLoginUrl"],
+      "notes": "Forms-based authentication."
+    },
+    "ADFS": {
+      "grant_type": "N/A",
+      "required_properties": ["User", "Password", "SSOLoginURL"],
+      "optional_properties": ["SSODomain", "SSOProperties"],
+      "notes": "Active Directory Federation Services."
+    },
+    "STS": {
+      "grant_type": "N/A",
+      "required_properties": ["User", "Password", "SSOLoginURL"],
+      "optional_properties": ["SSOProperties"],
+      "notes": "Security Token Service."
+    },
+    "AzureAD": {
+      "grant_type": "Authorization Code",
+      "required_properties": ["OAuthClientId", "OAuthClientSecret", "AzureTenant"],
+      "optional_properties": ["OAuthAccessToken", "OAuthRefreshToken", "SharepointURL"],
+      "notes": "Azure Active Directory OAuth 2.0 Authorization Code flow."
+    },
+    "AzureADPassword": {
+      "grant_type": "Resource Owner Password",
+      "required_properties": ["User", "Password", "OAuthClientId", "AzureTenant"],
+      "optional_properties": ["OAuthClientSecret"],
+      "notes": "Azure AD Resource Owner Password Credentials (legacy)."
+    },
+    "AzureServicePrincipalCert": {
+      "grant_type": "Client Credentials",
+      "required_properties": ["OAuthClientId", "OAuthCertificate", "AzureTenant"],
+      "optional_properties": ["OAuthCertificatePassword", "OAuthJWTCertPassword"],
+      "notes": "Azure Service Principal with certificate."
+    },
+    "AzureServicePrincipalSecret": {
+      "grant_type": "Client Credentials",
+      "required_properties": ["OAuthClientId", "OAuthClientSecret", "AzureTenant"],
+      "optional_properties": [],
+      "notes": "Azure Service Principal with client secret."
+    },
+    "AzureMSI": {
+      "grant_type": "Managed Identity (Implicit)",
+      "required_properties": [],
+      "optional_properties": ["AzureClientId"],
+      "notes": "Azure Managed Service Identity. No credentials needed if running on Azure."
+    },
+    "SharePointOAuth": {
+      "grant_type": "Client Credentials",
+      "required_properties": ["OAuthClientId", "OAuthClientSecret", "SharepointURL"],
+      "optional_properties": ["AzureTenant"],
+      "notes": "SharePoint App-Only OAuth (client_credentials for SharePoint Online)."
+    },
+    "OAuth": {
+      "grant_type": "Authorization Code / Client Credentials",
+      "required_properties": ["OAuthClientId", "OAuthClientSecret"],
+      "optional_properties": ["AzureTenant", "OAuthAccessToken", "OAuthRefreshToken", "SharepointURL"],
+      "notes": "Generic OAuth 2.0. InitiateOAuth determines the sub-flow."
+    },
+    "OAuthJWT": {
+      "grant_type": "Client Credentials (JWT Bearer)",
+      "required_properties": ["OAuthJWTCert", "OAuthClientId"],
+      "optional_properties": ["OAuthJWTCertType", "OAuthJWTCertPassword", "OAuthJWTCertSubject"],
+      "notes": "OAuth 2.0 with JWT Bearer assertion. Certificate-based."
+    },
+    "PingFederate": {
+      "grant_type": "N/A",
+      "required_properties": ["User", "Password", "SSOLoginURL"],
+      "optional_properties": ["SSOProperties"],
+      "notes": "PingFederate SSO provider."
+    },
+    "OneLogin": {
+      "grant_type": "N/A",
+      "required_properties": ["User", "Password", "SSOLoginURL"],
+      "optional_properties": ["OAuthClientId", "OAuthClientSecret"],
+      "notes": "OneLogin SAML/SSO provider."
+    },
+    "Okta": {
+      "grant_type": "N/A",
+      "required_properties": ["User", "Password", "SSOLoginURL"],
+      "optional_properties": ["SSOProperties"],
+      "notes": "Okta SAML/SSO provider."
+    },
+    "Token": {
+      "grant_type": "Token",
+      "required_properties": ["UserToken"],
+      "optional_properties": ["ApplicationToken"],
+      "notes": "QuickBase user token authentication."
+    }
+  },
+  "excluded_from_mutations": [
+    "LogFile", "Verbosity", "LogModules", "LogMaxFileSize", "LogMaxFiles",
+    "ProxyServer", "ProxyPort", "ProxyUser", "ProxyPassword", "ProxySSLType",
+    "ProxyExceptions", "ProxyAutoDetect",
+    "SSLServerCert", "SSLClientCert", "SSLClientCertType",
+    "SSLClientCertPassword", "SSLClientCertSubject", "UseSystemTrustStore",
+    "ConnectTimeout", "Timeout", "MaxRows", "BatchSize",
+    "RTK", "LicenseKey", "OEMKEY", "Other",
+    "CacheLocation", "CacheTolerance",
+    "TypeDetectionScheme", "ReportMetadataExceptions",
+    "UsePagination", "ValueRenderOption", "Pagesize"
+  ]
+}

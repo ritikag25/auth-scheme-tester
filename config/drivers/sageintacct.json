@@ -1,0 +1,20 @@
+{
+  "_comment": "Sage Intacct (all editions). Basic = SOAP Web Services: login user + company + Web Services sender credentials. The REST schema is OAuth-only.",
+  "scheme_props": {
+    "Basic": [
+      "User",
+      "Password",
+      "CompanyID",
+      "SenderID",
+      "SenderPassword"
+    ]
+  },
+  "scheme_defaults": {
+    "Basic": {
+      "Schema": "SageIntacct"
+    }
+  },
+  "op_sections": {
+    "Basic": "(none)"
+  }
+}

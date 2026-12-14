@@ -1,0 +1,225 @@
+Azure Analysis Services
+Access
+Act CRM
+Actian Vector
+Active Directory
+ActiveCampaign
+Act-On
+Acumatica
+Azure Data Lake Storage
+Adobe Analytics
+Adobe Commerce
+Magento
+Adobe Target
+ADP
+Airtable
+AlloyDB
+Amazon Athena
+Amazon DynamoDB
+Amazon Marketplace
+Amazon S3
+AnzoGraph
+CouchDB
+HBase
+Apache Hive
+Apache Impala
+Apache Kafka
+Apache Phoenix
+Asana
+AuthorizeNet
+Autify
+Avalara
+Avro
+Azure DevOps
+Azure Event Hubs
+Azure Synapse
+Azure Tables
+Azure Active Directory
+Azure Data Catalog
+Backlog
+Basecamp
+BCart
+BigCommerce
+Bing Ads
+Bitbucket
+Box
+Bullhorn
+Cassandra
+Common Data Service
+Cloudant
+CloudSign
+CockroachDB
+Confluence
+Cosmos DB
+Couchbase
+Cvent
+Business Central
+Databricks
+DB2
+DocuSign
+Domino
+Dropbox
+Dynamics 365
+Dynamics CRM
+Dynamics GP
+Dynamics NAV
+eBay
+Elasticsearch
+EnterpriseDB
+Epicor
+Exact Online
+Excel Online
+Exchange
+Facebook Ads
+FHIR
+Financial Edge
+FinancialForce
+Freshdesk
+FTP
+Garoon
+GitHub
+Gmail
+Google Ads
+Google Ad Manager
+Google Analytics
+Google BigQuery
+Google Calendar
+Google Cloud Storage
+Google Campaign Manager
+Google Contacts
+Google Directory
+Google Drive
+Google Sheets
+Google Spanner
+GraphQL
+Greenhouse
+Greenplum
+HarperDB
+HDFS
+Highrise
+HubDB
+HubSpot
+IBM Cloud Object Storage
+Informix
+Instagram
+Jira
+Jira Assets
+Jira Service Management
+Kintone
+LDAP
+LinkedIn
+LinkedIn Ads
+Mailchimp
+MariaDB
+Marketo
+MarkLogic
+Microsoft Planner
+Microsoft Project
+Monday
+MongoDB
+Microsoft Teams
+MYOB
+MySQL
+Neo4j
+NetSuite
+OData
+Odoo
+Office 365
+Okta
+OneDrive
+OneNote
+Oracle
+Oracle Eloqua
+Oracle ERP
+Oracle HCM
+Oracle Sales
+Oracle SCM
+Oracle Service Cloud
+Outreach
+Palantir
+Paylocity
+PayPal
+PingOne
+Pinterest
+Pipedrive
+PostgreSQL
+Power BI
+Presto
+QuickBooks Online
+QuickBooks
+QuickBooks Time
+Quickbase
+Raiser's Edge
+Reckon
+Redis
+Redshift
+RealPage
+Sage 200
+Sage 300
+Sage 50
+Sage Intacct
+Salesforce
+Salesforce Data Cloud
+Salesforce Marketing Cloud
+Pardot
+SalesLoft
+Sansan
+SAP
+SAP Ariba
+SAP Business One
+SAP ByDesign
+SAP Concur
+SAP Fieldglass
+SAP Gateway
+SAP HANA
+SAP SuccessFactors
+SendGrid
+ServiceNow
+SFTP
+SharePoint
+ShipStation
+Shopify
+SingleStore
+Slack
+Smartsheet
+Snapchat Ads
+Snowflake
+Spark
+Splunk
+SQL Server
+SQLite
+Square
+Streak
+Stripe
+SugarCRM
+SuiteCRM
+SurveyMonkey
+Sybase
+Tableau
+Talkdesk
+TaxJar
+Teradata
+TigerGraph
+Trello
+Twilio
+Twitter
+Veeva
+Vertica
+WooCommerce
+WordPress
+Workday
+Xero
+YouTube
+Zendesk
+Zoho Books
+Zoho Creator
+Zoho CRM
+Zoho Inventory
+Zoho Projects
+Zuora
+ClickHouse
+SQL Server Analysis Services
+SQL Server Reporting Services
+SSAS
+SSRS
+Dynamics 365 Finance and Operations

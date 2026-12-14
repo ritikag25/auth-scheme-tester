@@ -1,0 +1,10 @@
+{
+  "_comment": "Per-scheme config for CData Square JDBC driver. Square API uses OAuth 2.0 only.",
+  "schemes": {
+    "OAuth": {
+      "required_properties": ["OAuthClientId", "OAuthClientSecret"],
+      "optional_properties": ["CallbackURL", "LocationId"],
+      "notes": "Square OAuth 2.0. InitiateOAuth=GETANDREFRESH is injected automatically."
+    }
+  }
+}

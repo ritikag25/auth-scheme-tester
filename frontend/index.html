@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Auth Scheme Test Automation — CData JDBC</title>
+  <style>
+    :root {
+      --bg: #0f1117; --surface: #1a1d27; --surface2: #242736;
+      --border: #2e3148; --accent: #4f8ef7; --accent2: #7c6af7;
+      --pass: #2ecc71; --fail: #e74c3c; --skip: #f39c12;
+      --text: #e2e8f0; --muted: #8892a4; --white: #ffffff;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; min-height: 100vh; }
+
+    /* Layout */
+    .app { display: flex; height: 100vh; overflow: hidden; }
+    .sidebar { width: 260px; background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; flex-shrink: 0; }
+    .main { flex: 1; overflow-y: auto; padding: 24px; }
+
+    /* Sidebar */
+    .logo { padding: 20px; border-bottom: 1px solid var(--border); }
+    .logo h1 { font-size: 14px; font-weight: 700; color: var(--accent); letter-spacing: 0.5px; }
+    .logo p { font-size: 11px; color: var(--muted); margin-top: 4px; }
+    .nav { padding: 12px 0; }
+    .nav-item { display: flex; align-items: center; gap: 10px; padding: 10px 20px; cursor: pointer; color: var(--muted); font-size: 13px; transition: all 0.15s; }
+    .nav-item:hover, .nav-item.active { color: var(--text); background: var(--surface2); }
+    .nav-item.active { border-left: 3px solid var(--accent); color: var(--accent); }
+    .nav-icon { width: 16px; text-align: center; }
+    .status-bar { margin-top: auto; padding: 12px 20px; border-top: 1px solid var(--border); font-size: 11px; color: var(--muted); }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--pass); display: inline-block; margin-right: 6px; }
+
+    /* Cards */
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 20px; margin-bottom: 18px; }
+    .card-title { font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 16px; }
+    .section-title { font-size: 20px; font-weight: 700; margin-bottom: 6px; }
+    .section-sub { font-size: 13px; color: var(--muted); margin-bottom: 20px; }
+
+    /* Form elements */
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
+    input, select, textarea {
+      width: 100%; background: var(--surface2); border: 1px solid var(--border);
+      color: var(--text); border-radius: 6px; padding: 9px 12px; font-size: 13px;
+      outline: none; transition: border 0.15s; font-family: inherit;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+    textarea { resize: vertical; min-height: 80px; font-family: 'Cascadia Code', monospace; font-size: 12px; }
+    .form-row { margin-bottom: 14px; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+
+    /* Buttons */
+    .btn { display: inline-flex; align-items: center; gap: 7px; padding: 9px 18px; border-radius: 7px; font-size: 13px; font-weight: 600; cursor: pointer; border: none; transition: all 0.15s; }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover { filter: brightness(1.12); }
+    .btn-secondary { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+    .btn-secondary:hover { border-color: var(--accent); color: var(--accent); }
+    .btn-danger { background: var(--fail); color: #fff; }
+    .btn-success { background: var(--pass); color: #fff; }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-group { display: flex; gap: 10px; margin-top: 16px; }
+
+    /* Toggle */
+    .toggle-row { display: flex; align-items: center; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--border); }
+    .toggle-row:last-child { border-bottom: none; }
+    .toggle { position: relative; width: 38px; height: 20px; }
+    .toggle input { opacity: 0; width: 0; height: 0; }
+    .toggle-slider { position: absolute; inset: 0; background: var(--border); border-radius: 20px; cursor: pointer; transition: 0.2s; }
+    .toggle input:checked + .toggle-slider { background: var(--accent); }
+    .toggle-slider::before { content: ''; position: absolute; width: 14px; height: 14px; left: 3px; top: 3px; background: white; border-radius: 50%; transition: 0.2s; }
+    .toggle input:checked + .toggle-slider::before { transform: translateX(18px); }
+
+    /* Stats */
+    .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
+    .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; }
+    .stat-value { font-size: 28px; font-weight: 700; line-height: 1; }
+    .stat-label { font-size: 11px; color: var(--muted); margin-top: 4px; text-transform: uppercase; letter-spacing: 0.5px; }
+    .stat-pass { color: var(--pass); }
+    .stat-fail { color: var(--fail); }
+    .stat-skip { color: var(--skip); }
+    .stat-total { color: var(--accent); }
+
+    /* Progress */
+    .progress-bar { background: var(--border); border-radius: 10px; height: 8px; overflow: hidden; margin: 12px 0; }
+    .progress-fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent2)); border-radius: 10px; transition: width 0.4s; }
+
+    /* Results table */
+    .results-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .results-table th { background: var(--surface2); color: var(--muted); text-transform: uppercase; font-size: 11px; letter-spacing: 0.5px; padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border); position: sticky; top: 0; }
+    .results-table td { padding: 9px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    .results-table tr:hover td { background: var(--surface2); }
+    .badge { display: inline-block; padding: 3px 8px; border-radius: 4px; font-size: 11px; font-weight: 700; }
+    .badge-pass { background: rgba(46,204,113,0.15); color: var(--pass); }
+    .badge-fail { background: rgba(231,76,60,0.15); color: var(--fail); }
+    .badge-skip { background: rgba(243,156,18,0.15); color: var(--skip); }
+    .badge-valid { background: rgba(79,142,247,0.12); color: var(--accent); }
+    .badge-missing { background: rgba(231,76,60,0.1); color: #e98e86; }
+    .badge-invalid { background: rgba(243,156,18,0.1); color: var(--skip); }
+    .truncate { max-width: 260px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* Filters */
+    .filter-row { display: flex; gap: 10px; margin-bottom: 16px; align-items: center; flex-wrap: wrap; }
+    .filter-row select { width: auto; min-width: 140px; }
+    .filter-row input { width: auto; flex: 1; min-width: 180px; }
+    .result-count { font-size: 12px; color: var(--muted); margin-left: auto; }
+
+    /* Log / status messages */
+    .log-box { background: #0d0f17; border: 1px solid var(--border); border-radius: 8px; padding: 14px; font-family: 'Cascadia Code', monospace; font-size: 11.5px; max-height: 200px; overflow-y: auto; color: #a0e0a0; }
+    .log-line { line-height: 1.8; }
+    .log-line.err { color: #e88; }
+    .log-line.info { color: #8ae; }
+
+    /* Chips */
+    .scheme-chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
+    .chip { padding: 4px 11px; background: var(--surface2); border: 1px solid var(--border); border-radius: 20px; font-size: 12px; cursor: pointer; transition: all 0.15s; user-select: none; }
+    .chip.selected { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+    /* Tabs */
+    .tabs { display: flex; border-bottom: 1px solid var(--border); margin-bottom: 20px; gap: 0; }
+    .tab { padding: 10px 18px; font-size: 13px; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; transition: all 0.15s; }
+    .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* Alerts */
+    .alert { padding: 11px 15px; border-radius: 7px; font-size: 13px; margin-bottom: 14px; }
+    .alert-info { background: rgba(79,142,247,0.12); border: 1px solid rgba(79,142,247,0.3); color: #8bb8f7; }
+    .alert-warn { background: rgba(243,156,18,0.12); border: 1px solid rgba(243,156,18,0.3); color: #f0b84a; }
+    .alert-error { background: rgba(231,76,60,0.12); border: 1px solid rgba(231,76,60,0.3); color: #e98e86; }
+
+    /* Hide */
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="logo">
+      <h1>⚡ Auth Scheme Tester</h1>
+      <p>CData JDBC Automation</p>
+    </div>
+    <nav class="nav">
+      <div class="nav-item active" data-tab="setup">
+        <span class="nav-icon">🔌</span> Driver Setup
+      </div>
+      <div class="nav-item" data-tab="schemes">
+        <span class="nav-icon">🔑</span> Auth Schemes
+      </div>
+      <div class="nav-item" data-tab="run">
+        <span class="nav-icon">▶</span> Run Tests
+      </div>
+      <div class="nav-item" data-tab="results">
+        <span class="nav-icon">📊</span> Results
+      </div>
+      <div class="nav-item" data-tab="config">
+        <span class="nav-icon">⚙️</span> Proxy / SSL
+      </div>
+    </nav>
+    <div class="status-bar">
+      <span class="dot" id="api-dot"></span>
+      <span id="api-status">Connecting…</span>
+    </div>
+  </aside>
+
+  <!-- Main -->
+  <main class="main">
+
+    <!-- ── SETUP ── -->
+    <section id="tab-setup" class="tab-panel active">
+      <div class="section-title">Driver Setup</div>
+      <div class="section-sub">Load a CData JDBC JAR to discover auth schemes and connection properties.</div>
+
+      <div class="card">
+        <div class="card-title">JAR Configuration</div>
+        <div class="form-grid">
+          <div class="form-row">
+            <label>JAR File Path</label>
+            <input id="jar-path" type="text" placeholder="C:/jars/cdata.jdbc.sharepoint.jar" />
+          </div>
+          <div class="form-row">
+            <label>Driver Class</label>
+            <input id="driver-class" type="text" placeholder="cdata.jdbc.sharepoint.SharePointDriver" />
+          </div>
+          <div class="form-row">
+            <label>JDBC URL Prefix</label>
+            <input id="url-prefix" type="text" placeholder="sharepoint" />
+          </div>
+        </div>
+        <div class="form-row">
+          <label>Test Connection Props (JSON) — optional, for metadata discovery via sys_connectionprops</label>
+          <textarea id="test-props" placeholder='{"AuthScheme":"None","InitiateOAuth":"OFF","SharepointURL":"https://your-tenant.sharepoint.com/"}'></textarea>
+        </div>
+        <div class="btn-group">
+          <button class="btn btn-primary" onclick="loadDriver()">🔌 Load Driver</button>
+          <button class="btn btn-secondary" onclick="fillSample()">📋 Fill Sample</button>
+        </div>
+      </div>
+
+      <div id="driver-info" class="card hidden">
+        <div class="card-title">Loaded Driver</div>
+        <div id="driver-details"></div>
+      </div>
+
+      <div id="setup-log" class="log-box hidden"></div>
+    </section>
+
+    <!-- ── SCHEMES ── -->
+    <section id="tab-schemes" class="tab-panel">
+      <div class="section-title">Auth Schemes</div>
+      <div class="section-sub">Select which schemes to test. Properties per scheme are auto-detected from the JAR.</div>
+      <div class="card">
+        <div class="card-title">Available Schemes <span id="scheme-count" style="color:var(--accent)"></span></div>
+        <div style="display:flex;gap:10px;margin-bottom:12px;">
+          <button class="btn btn-secondary" onclick="selectAllSchemes(true)">Select All</button>
+          <button class="btn btn-secondary" onclick="selectAllSchemes(false)">Deselect All</button>
+        </div>
+        <div class="scheme-chips" id="scheme-chips">
+          <span class="muted" style="color:var(--muted);font-size:13px;">Load a driver first to see available schemes.</span>
+        </div>
+      </div>
+      <div class="card" id="scheme-props-card" style="display:none">
+        <div class="card-title">Properties for: <span id="scheme-props-title" style="color:var(--accent)"></span></div>
+        <div id="scheme-props-content"></div>
+      </div>
+    </section>
+
+    <!-- ── RUN ── -->
+    <section id="tab-run" class="tab-panel">
+      <div class="section-title">Run Tests</div>
+      <div class="section-sub">Configure the test run, then generate and execute all permutations.</div>
+
+      <div class="card">
+        <div class="card-title">Scope</div>
+        <div class="form-grid">
+          <div class="form-row">
+            <label>Catalogs (comma-separated, empty = none)</label>
+            <input id="run-catalogs" type="text" placeholder="e.g. SiteName1, SiteName2" />
+          </div>
+          <div class="form-row">
+            <label>Schemas (comma-separated, empty = none)</label>
+            <input id="run-schemas" type="text" placeholder="e.g. Lists, Documents" />
+          </div>
+        </div>
+        <div class="form-row">
+          <label>Base Connection Props (JSON) — structural props always included, never mutated</label>
+          <textarea id="run-base-props" placeholder='{"SharepointURL":"https://tenant.sharepoint.com/","Header":"true"}'></textarea>
+        </div>
+        <div class="form-row">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px;">
+            <label style="margin-bottom:0;">Credentials Override (JSON) — bypasses 1Password for quick testing</label>
+            <button class="btn btn-secondary" style="padding:4px 10px;font-size:11px;gap:4px;" onclick="loadFromOp()" title="Fetch credentials from 1Password and populate this field">
+              🔑 Load from 1Password
+            </button>
+          </div>
+          <textarea id="run-creds" placeholder='{"OAuth":{"OAuthClientId":"abc","OAuthClientSecret":"xyz","AzureTenant":"..."}}'></textarea>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Options</div>
+        <div class="toggle-row">
+          <div>
+            <div style="font-size:13px;font-weight:600;">Include Optional Property Mutations</div>
+            <div style="font-size:11px;color:var(--muted);">Also test missing/invalid optional properties (creates more cases)</div>
+          </div>
+          <label class="toggle"><input type="checkbox" id="opt-mutations" /><span class="toggle-slider"></span></label>
+        </div>
+        <div class="toggle-row">
+          <div>
+            <div style="font-size:13px;font-weight:600;">Use Configured Proxy</div>
+            <div style="font-size:11px;color:var(--muted);">Apply proxy settings from the Config tab</div>
+          </div>
+          <label class="toggle"><input type="checkbox" id="opt-proxy" /><span class="toggle-slider"></span></label>
+        </div>
+        <div class="toggle-row">
+          <div>
+            <div style="font-size:13px;font-weight:600;">Use Configured SSL</div>
+            <div style="font-size:11px;color:var(--muted);">Apply SSL settings from the Config tab</div>
+          </div>
+          <label class="toggle"><input type="checkbox" id="opt-ssl" /><span class="toggle-slider"></span></label>
+        </div>
+      </div>
+
+      <div class="btn-group">
+        <button class="btn btn-primary" onclick="generateAndRun()">⚡ Generate &amp; Run Tests</button>
+        <button class="btn btn-secondary" onclick="generateOnly()">🧪 Generate Only</button>
+      </div>
+
+      <!-- Progress -->
+      <div class="card" id="run-progress-card" style="display:none;margin-top:18px;">
+        <div class="card-title">Test Run Progress</div>
+        <div id="run-status-text" style="font-size:13px;color:var(--muted);margin-bottom:8px;"></div>
+        <div class="progress-bar"><div class="progress-fill" id="run-progress-fill" style="width:0%"></div></div>
+        <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:6px;">
+          <span id="run-counter"></span>
+          <span id="run-pct"></span>
+        </div>
+        <div class="log-box" id="run-log" style="margin-top:14px;height:140px;"></div>
+      </div>
+    </section>
+
+    <!-- ── RESULTS ── -->
+    <section id="tab-results" class="tab-panel">
+      <div class="section-title">Results</div>
+      <div class="section-sub">View and export test results. Color-coded by pass/fail status.</div>
+
+      <div class="stats-grid">
+        <div class="stat-card"><div class="stat-value stat-total" id="stat-total">—</div><div class="stat-label">Total Cases</div></div>
+        <div class="stat-card"><div class="stat-value stat-pass" id="stat-pass">—</div><div class="stat-label">Passed</div></div>
+        <div class="stat-card"><div class="stat-value stat-fail" id="stat-fail">—</div><div class="stat-label">Failed</div></div>
+        <div class="stat-card"><div class="stat-value stat-skip" id="stat-skip">—</div><div class="stat-label">Skipped</div></div>
+      </div>
+
+      <div style="display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap;">
+        <button class="btn btn-success" onclick="downloadExcel()">📥 Download Excel</button>
+        <button class="btn btn-secondary" onclick="downloadCsv()">📄 Download CSV</button>
+        <button class="btn btn-secondary" onclick="refreshResults()">🔄 Refresh</button>
+      </div>
+
+      <div class="filter-row">
+        <select id="filter-scheme" onchange="applyFilters()"><option value="">All Schemes</option></select>
+        <select id="filter-status" onchange="applyFilters()">
+          <option value="">All Status</option>
+          <option value="PASS">PASS</option>
+          <option value="FAIL">FAIL</option>
+        </select>
+        <select id="filter-mutation" onchange="applyFilters()">
+          <option value="">All Mutations</option>
+          <option value="VALID">VALID</option>
+          <option value="MISSING_PROPERTY">MISSING</option>
+          <option value="INVALID_VALUE">INVALID</option>
+        </select>
+        <input id="filter-search" type="text" placeholder="Search label or property…" oninput="applyFilters()" />
+        <span class="result-count" id="result-count"></span>
+      </div>
+
+      <div style="overflow-x:auto;border-radius:8px;border:1px solid var(--border);">
+        <table class="results-table">
+          <thead>
+            <tr>
+              <th>Status</th>
+              <th>Label</th>
+              <th>Auth Scheme</th>
+              <th>Mutation</th>
+              <th>Mutated Property</th>
+              <th>Expected</th>
+              <th>Connected?</th>
+              <th>Duration</th>
+              <th>Error</th>
+            </tr>
+          </thead>
+          <tbody id="results-tbody">
+            <tr><td colspan="9" style="text-align:center;color:var(--muted);padding:30px;">Run tests to see results.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ── CONFIG ── -->
+    <section id="tab-config" class="tab-panel">
+      <div class="section-title">Proxy &amp; SSL Configuration</div>
+      <div class="section-sub">These settings are optional. When enabled, they are applied to connections but never mutated in tests.</div>
+
+      <div class="card">
+        <div class="card-title">Proxy Settings</div>
+        <div class="toggle-row" style="margin-bottom:14px;">
+          <div><div style="font-size:13px;font-weight:600;">Enable Proxy</div></div>
+          <label class="toggle"><input type="checkbox" id="proxy-enabled" onchange="toggleProxy()" /><span class="toggle-slider"></span></label>
+        </div>
+        <div id="proxy-fields" class="hidden">
+          <div class="form-grid">
+            <div class="form-row"><label>Proxy Server</label><input id="proxy-server" type="text" placeholder="localhost" /></div>
+            <div class="form-row"><label>Port</label><input id="proxy-port" type="number" value="8888" /></div>
+            <div class="form-row"><label>Username (optional)</label><input id="proxy-user" type="text" /></div>
+            <div class="form-row"><label>Password (optional)</label><input id="proxy-pass" type="password" /></div>
+          </div>
+        </div>
+        <button class="btn btn-primary" onclick="saveProxy()" style="margin-top:10px;">Save Proxy Config</button>
+      </div>
+
+      <div class="card">
+        <div class="card-title">SSL Settings</div>
+        <div class="toggle-row" style="margin-bottom:14px;">
+          <div><div style="font-size:13px;font-weight:600;">Enable SSL Config</div></div>
+          <label class="toggle"><input type="checkbox" id="ssl-enabled" onchange="toggleSSL()" /><span class="toggle-slider"></span></label>
+        </div>
+        <div id="ssl-fields" class="hidden">
+          <div class="form-row">
+            <label>SSLServerCert — use <code>*</code> to accept any cert (dev/test only)</label>
+            <input id="ssl-cert" type="text" value="*" placeholder="* or path/to/cert.pem" />
+          </div>
+          <div class="alert alert-warn" style="margin-top:10px;">
+            ⚠️ Using <code>*</code> disables certificate validation. Only use in controlled test environments.
+          </div>
+        </div>
+        <button class="btn btn-primary" onclick="saveSSL()" style="margin-top:10px;">Save SSL Config</button>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<script>
+// ------------------------------------------------------------------ //
+// State
+// ------------------------------------------------------------------ //
+const API = '';   // same origin
+let currentDriverId = null;
+let currentJobId = null;
+let allResults = [];
+let selectedSchemes = new Set();
+let wsConnection = null;
+
+// ------------------------------------------------------------------ //
+// Navigation
+// ------------------------------------------------------------------ //
+document.querySelectorAll('.nav-item').forEach(el => {
+  el.addEventListener('click', () => {
+    document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    el.classList.add('active');
+    document.getElementById('tab-' + el.dataset.tab).classList.add('active');
+  });
+});
+
+function goToTab(name) {
+  document.querySelector(`[data-tab="${name}"]`).click();
+}
+
+// ------------------------------------------------------------------ //
+// API health check
+// ------------------------------------------------------------------ //
+async function checkApi() {
+  try {
+    const r = await fetch(API + '/api/drivers');
+    document.getElementById('api-dot').style.background = r.ok ? 'var(--pass)' : 'var(--fail)';
+    document.getElementById('api-status').textContent = r.ok ? 'API Connected' : 'API Error';
+  } catch {
+    document.getElementById('api-dot').style.background = 'var(--fail)';
+    document.getElementById('api-status').textContent = 'API Offline';
+  }
+}
+checkApi();
+setInterval(checkApi, 10000);
+
+// ------------------------------------------------------------------ //
+// Driver Setup
+// ------------------------------------------------------------------ //
+function fillSample() {
+  document.getElementById('jar-path').value = 'C:/jars/cdata.jdbc.sharepoint.jar';
+  document.getElementById('driver-class').value = 'cdata.jdbc.sharepoint.SharePointDriver';
+  document.getElementById('url-prefix').value = 'sharepoint';
+  document.getElementById('test-props').value = JSON.stringify({
+    AuthScheme: 'None', InitiateOAuth: 'OFF',
+    SharepointURL: 'https://your-tenant.sharepoint.com/'
+  }, null, 2);
+}
+
+async function loadDriver() {
+  const body = {
+    jar_path: document.getElementById('jar-path').value,
+    driver_class: document.getElementById('driver-class').value,
+    jdbc_url_prefix: document.getElementById('url-prefix').value,
+    test_connection_props: safeParseJSON(document.getElementById('test-props').value, null),
+  };
+  appendLog('setup-log', `Loading driver: ${body.driver_class}...`);
+  showEl('setup-log');
+  try {
+    const r = await postJSON('/api/drivers/load', body);
+    currentDriverId = r.driver_id;
+    showDriverInfo(r);
+    populateSchemes(r.supported_schemes);
+    appendLog('setup-log', `✓ Driver loaded. ID: ${r.driver_id}. ${r.supported_schemes.length} schemes.`, 'info');
+  } catch (e) {
+    appendLog('setup-log', `✗ Error: ${e.message}`, 'err');
+  }
+}
+
+function showDriverInfo(r) {
+  document.getElementById('driver-details').innerHTML = `
+    <div class="form-grid">
+      <div><label>Driver ID</label><code style="color:var(--accent)">${r.driver_id}</code></div>
+      <div><label>Driver Class</label><code>${r.driver_class}</code></div>
+      <div><label>URL Prefix</label><code>jdbc:${r.jdbc_url_prefix}:...</code></div>
+      <div><label>Properties Found</label><code>${r.property_count}</code></div>
+    </div>
+    <div style="margin-top:12px"><label>Supported Schemes (${r.supported_schemes.length})</label>
+    <div style="color:var(--text);font-size:13px">${r.supported_schemes.join(', ') || 'None detected — using bundled config'}</div></div>
+    ${r.catalogs.length ? `<div style="margin-top:8px"><label>Catalogs</label>${r.catalogs.join(', ')}</div>` : ''}
+  `;
+  showEl('driver-info');
+}
+
+// ------------------------------------------------------------------ //
+// Schemes
+// ------------------------------------------------------------------ //
+function populateSchemes(schemes) {
+  const chips = document.getElementById('scheme-chips');
+  chips.innerHTML = '';
+  selectedSchemes = new Set(schemes);
+  document.getElementById('scheme-count').textContent = `(${schemes.length})`;
+
+  schemes.forEach(s => {
+    const chip = document.createElement('span');
+    chip.className = 'chip selected';
+    chip.textContent = s;
+    chip.onclick = () => {
+      chip.classList.toggle('selected');
+      if (chip.classList.contains('selected')) selectedSchemes.add(s); else selectedSchemes.delete(s);
+    };
+    chip.ondblclick = () => showSchemeProps(s);
+    chips.appendChild(chip);
+  });
+
+  // Populate scheme filter dropdown
+  const filter = document.getElementById('filter-scheme');
+  filter.innerHTML = '<option value="">All Schemes</option>';
+  schemes.forEach(s => filter.innerHTML += `<option value="${s}">${s}</option>`);
+}
+
+async function showSchemeProps(scheme) {
+  if (!currentDriverId) return;
+  const r = await getJSON(`/api/drivers/${currentDriverId}/schemes/${scheme}/template`);
+  document.getElementById('scheme-props-title').textContent = scheme;
+  document.getElementById('scheme-props-content').innerHTML = `
+    <div class="form-grid">
+      <div>
+        <label>Required Properties</label>
+        <div>${r.required_properties.map(p => `<span class="badge badge-fail">${p}</span> `).join('')}</div>
+      </div>
+    </div>
+    <div style="margin-top:12px"><label>1Password Item Template</label>
+    <div style="font-size:12px;color:var(--muted)">Create a 1Password item named <strong>CData-YourDriver-${scheme}</strong> with these fields:</div>
+    <div style="margin-top:6px">${r.required_properties.map(p=>`<code style="margin-right:6px;color:var(--accent)">${p}</code>`).join('')}</div></div>
+  `;
+  document.getElementById('scheme-props-card').style.display = 'block';
+}
+
+function selectAllSchemes(select) {
+  document.querySelectorAll('#scheme-chips .chip').forEach(chip => {
+    const s = chip.textContent;
+    chip.classList.toggle('selected', select);
+    if (select) selectedSchemes.add(s); else selectedSchemes.delete(s);
+  });
+}
+
+// ------------------------------------------------------------------ //
+// Run Tests
+// ------------------------------------------------------------------ //
+async function generateAndRun() {
+  const jobId = await createJob();
+  if (!jobId) return;
+  await startRun(jobId);
+}
+
+async function generateOnly() {
+  await createJob();
+}
+
+async function createJob() {
+  if (!currentDriverId) { alert('Load a driver first.'); return null; }
+  const schemes = Array.from(selectedSchemes);
+  if (!schemes.length) { alert('Select at least one auth scheme.'); return null; }
+
+  const body = {
+    driver_id: currentDriverId,
+    schemes,
+    catalogs: splitComma(document.getElementById('run-catalogs').value),
+    schemas: splitComma(document.getElementById('run-schemas').value),
+    base_props: safeParseJSON(document.getElementById('run-base-props').value, {}),
+    credentials_override: safeParseJSON(document.getElementById('run-creds').value, {}),
+    op_items: opItems,
+    include_optional_mutations: document.getElementById('opt-mutations').checked,
+    use_proxy: document.getElementById('opt-proxy').checked,
+    use_ssl: document.getElementById('opt-ssl').checked,
+  };
+
+  try {
+    const r = await postJSON('/api/jobs', body);
+    currentJobId = r.job_id;
+    appendRunLog(`✓ Job created: ${r.job_id} — ${r.total_cases} test cases`);
+    showEl('run-progress-card');
+    updateProgress(0, r.total_cases, 0);
+    goToTab('run');
+    return r.job_id;
+  } catch (e) {
+    appendRunLog(`✗ Failed to create job: ${e.message}`, true);
+    return null;
+  }
+}
+
+async function startRun(jobId) {
+  try {
+    await postJSON(`/api/jobs/${jobId}/run`, {});
+    appendRunLog('▶ Test run started...');
+    subscribeWS(jobId);
+  } catch (e) {
+    appendRunLog(`✗ Failed to start: ${e.message}`, true);
+  }
+}
+
+function subscribeWS(jobId) {
+  if (wsConnection) wsConnection.close();
+  const wsUrl = `ws://${location.host}/ws/${jobId}`;
+  wsConnection = new WebSocket(wsUrl);
+  wsConnection.onmessage = (e) => {
+    const job = JSON.parse(e.data);
+    updateProgress(job.completed_cases, job.total_cases, job.passed, job.failed);
+    document.getElementById('run-status-text').textContent = `Status: ${job.status} — ${job.passed} passed, ${job.failed} failed`;
+    if (job.status === 'COMPLETED') {
+      appendRunLog(`✓ Run complete! Pass: ${job.passed}  Fail: ${job.failed}`);
+      loadResults(jobId);
+      wsConnection.close();
+    }
+  };
+  wsConnection.onerror = () => {
+    // Fallback to polling
+    pollJob(jobId);
+  };
+}
+
+function pollJob(jobId) {
+  const interval = setInterval(async () => {
+    const job = await getJSON(`/api/jobs/${jobId}`);
+    updateProgress(job.completed_cases, job.total_cases, job.passed, job.failed);
+    document.getElementById('run-status-text').textContent = `Status: ${job.status}`;
+    if (job.status === 'COMPLETED' || job.status === 'FAILED') {
+      clearInterval(interval);
+      appendRunLog(`Done. Status: ${job.status}. Pass: ${job.passed}, Fail: ${job.failed}`);
+      loadResults(jobId);
+    }
+  }, 1500);
+}
+
+function updateProgress(done, total, passed, failed = 0) {
+  const pct = total > 0 ? Math.round(done / total * 100) : 0;
+  document.getElementById('run-progress-fill').style.width = pct + '%';
+  document.getElementById('run-counter').textContent = `${done} / ${total} completed`;
+  document.getElementById('run-pct').textContent = `${pct}%`;
+  document.getElementById('stat-total').textContent = total;
+  document.getElementById('stat-pass').textContent = passed;
+  document.getElementById('stat-fail').textContent = failed;
+  document.getElementById('stat-skip').textContent = total - done;
+}
+
+// ------------------------------------------------------------------ //
+// Results
+// ------------------------------------------------------------------ //
+async function loadResults(jobId) {
+  jobId = jobId || currentJobId;
+  if (!jobId) return;
+  const r = await getJSON(`/api/jobs/${jobId}/results`);
+  allResults = r.results || [];
+  updateStats(allResults);
+  applyFilters();
+  goToTab('results');
+}
+
+function updateStats(results) {
+  const pass = results.filter(r => r.test_status === 'PASS').length;
+  const fail = results.filter(r => r.test_status === 'FAIL').length;
+  const skip = results.filter(r => r.test_status === 'SKIPPED').length;
+  document.getElementById('stat-total').textContent = results.length;
+  document.getElementById('stat-pass').textContent = pass;
+  document.getElementById('stat-fail').textContent = fail;
+  document.getElementById('stat-skip').textContent = skip;
+}
+
+function applyFilters() {
+  const schemeF = document.getElementById('filter-scheme').value;
+  const statusF = document.getElementById('filter-status').value;
+  const mutF = document.getElementById('filter-mutation').value;
+  const search = document.getElementById('filter-search').value.toLowerCase();
+
+  const filtered = allResults.filter(r =>
+    (!schemeF || r.auth_scheme === schemeF) &&
+    (!statusF || r.test_status === statusF) &&
+    (!mutF || r.mutation_type === mutF) &&
+    (!search || r.label.toLowerCase().includes(search) || (r.mutated_property || '').toLowerCase().includes(search))
+  );
+  document.getElementById('result-count').textContent = `${filtered.length} / ${allResults.length} results`;
+  renderResultsTable(filtered);
+}
+
+function renderResultsTable(results) {
+  const tbody = document.getElementById('results-tbody');
+  if (!results.length) {
+    tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:30px;">No results match the filter.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = results.map(r => {
+    const isExpectedFail = (r.mutation_type !== 'VALID') && r.test_status === 'PASS';
+    const statusColor = r.test_status === 'PASS'
+      ? (isExpectedFail ? 'var(--skip)' : 'var(--pass)')
+      : 'var(--fail)';
+    const mutBadge = {VALID: 'badge-valid', MISSING_PROPERTY: 'badge-missing', INVALID_VALUE: 'badge-invalid'}[r.mutation_type] || '';
+    return `<tr>
+      <td><span class="badge" style="background:${statusColor}20;color:${statusColor}">${r.test_status}${isExpectedFail ? ' ✓sec' : ''}</span></td>
+      <td class="truncate" title="${r.label}">${r.label}</td>
+      <td><code style="color:var(--accent);font-size:11px">${r.auth_scheme}</code></td>
+      <td><span class="badge ${mutBadge}">${r.mutation_type.replace('_PROPERTY','').replace('_VALUE','')}</span></td>
+      <td style="color:var(--muted);font-size:11px">${r.mutated_property || '—'}</td>
+      <td style="text-align:center;font-size:11px">${r.expected_outcome}</td>
+      <td style="text-align:center">${r.actual_connected ? '✓' : '✗'}</td>
+      <td style="color:var(--muted);font-size:11px">${r.duration_ms}ms</td>
+      <td class="truncate" style="font-size:11px;color:var(--fail)" title="${r.error_message || ''}">${r.error_message ? r.error_message.substring(0, 60) + '…' : '—'}</td>
+    </tr>`;
+  }).join('');
+}
+
+async function refreshResults() { await loadResults(); }
+
+async function downloadExcel() {
+  if (!currentJobId) { alert('No completed job.'); return; }
+  window.location.href = `/api/jobs/${currentJobId}/export/excel`;
+}
+
+async function downloadCsv() {
+  if (!currentJobId) { alert('No completed job.'); return; }
+  window.location.href = `/api/jobs/${currentJobId}/export/csv`;
+}
+
+// ------------------------------------------------------------------ //
+// Proxy / SSL
+// ------------------------------------------------------------------ //
+function toggleProxy() { document.getElementById('proxy-fields').classList.toggle('hidden', !document.getElementById('proxy-enabled').checked); }
+function toggleSSL() { document.getElementById('ssl-fields').classList.toggle('hidden', !document.getElementById('ssl-enabled').checked); }
+
+async function saveProxy() {
+  const body = {
+    enabled: document.getElementById('proxy-enabled').checked,
+    server: document.getElementById('proxy-server').value,
+    port: parseInt(document.getElementById('proxy-port').value) || 8888,
+    user: document.getElementById('proxy-user').value || null,
+    password: document.getElementById('proxy-pass').value || null,
+  };
+  await postJSON('/api/proxy', body);
+  alert('Proxy configuration saved.');
+}
+
+async function saveSSL() {
+  const body = {
+    enabled: document.getElementById('ssl-enabled').checked,
+    server_cert: document.getElementById('ssl-cert').value || '*',
+  };
+  await postJSON('/api/ssl', body);
+  alert('SSL configuration saved.');
+}
+
+// ------------------------------------------------------------------ //
+// Utility
+// ------------------------------------------------------------------ //
+async function postJSON(url, body) {
+  const r = await fetch(API + url, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) });
+  if (!r.ok) { const e = await r.json().catch(() => ({detail: r.statusText})); throw new Error(e.detail || r.statusText); }
+  return r.json();
+}
+
+async function getJSON(url) {
+  const r = await fetch(API + url);
+  if (!r.ok) throw new Error(r.statusText);
+  return r.json();
+}
+
+function safeParseJSON(str, fallback) {
+  try { return str ? JSON.parse(str) : fallback; } catch { return fallback; }
+}
+
+function splitComma(str) {
+  const parts = str.split(',').map(s => s.trim()).filter(Boolean);
+  return parts.length ? parts : null;
+}
+
+function showEl(id) { document.getElementById(id).classList.remove('hidden'); }
+
+function appendLog(id, msg, type = '') {
+  const box = document.getElementById(id);
+  showEl(id);
+  const line = document.createElement('div');
+  line.className = 'log-line ' + type;
+  line.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+  box.appendChild(line);
+  box.scrollTop = box.scrollHeight;
+}
+
+function appendRunLog(msg, isErr = false) {
+  appendLog('run-log', msg, isErr ? 'err' : '');
+}
+
+// ------------------------------------------------------------------ //
+// 1Password — fetch credentials and populate the JSON textarea
+// ------------------------------------------------------------------ //
+// scheme -> {item, section}. Only item/section NAMES are kept in the browser; the server
+// reads the values from 1Password and maps them when the job is created.
+const opItems = {};
+
+async function loadFromOp() {
+  const itemName = prompt('Enter the 1Password item name (e.g. "SharePoint Online REST (NEW)"):');
+  if (!itemName) return;
+
+  const schemeName = prompt('Enter the auth scheme this item belongs to (e.g. "OAuth", "Basic", "Token"):');
+  if (!schemeName) return;
+
+  try {
+    const resp = await fetch(`/api/op/fetch?item=${encodeURIComponent(itemName)}`);
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      alert(`1Password fetch failed: ${err.detail || resp.statusText}`);
+      return;
+    }
+    const data = await resp.json();
+    const sections = Object.keys(data.sections || {});
+    let section = '';
+    if (sections.length > 1) {
+      section = prompt(`Sections in "${data.item}": ${sections.join(' | ')}\n` +
+                       `Section for ${schemeName} (blank = let the server choose):`) || '';
+    }
+    opItems[schemeName] = { item: data.item, section };
+    alert(`"${data.item}" will be used for ${schemeName}` + (section ? ` (section "${section}")` : '') +
+          `.\nLabels: ${(data.labels || []).join(', ')}\nValues stay on the server.`);
+  } catch (e) {
+    alert(`Error: ${e.message}`);
+  }
+}
+</script>
+</body>
+</html>

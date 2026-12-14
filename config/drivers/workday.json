@@ -1,0 +1,25 @@
+{
+  "_comment": "Per-scheme non-credential defaults for the CData Workday JDBC driver. Only scheme_defaults is set, so the inspected scheme list is kept as-is. Basic only works over SOAP/Reports; the OAuth family uses WQL.",
+  "scheme_defaults": {
+    "Basic": {
+      "ConnectionType": "SOAP"
+    },
+    "OAuth": {
+      "ConnectionType": "WQL"
+    },
+    "OAuthISU": {
+      "ConnectionType": "WQL"
+    },
+    "OAuthJWT": {
+      "ConnectionType": "WQL"
+    },
+    "AzureAD": {
+      "ConnectionType": "WQL"
+    }
+  },
+  "op_sections": {
+    "Basic": "(none)",
+    "OAuthISU": "ISU AuthScheme",
+    "OAuth": "Driver OAuth Configuration"
+  }
+}

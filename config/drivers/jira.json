@@ -1,0 +1,45 @@
+{
+  "_comment": "Per-scheme required properties for the CData Jira JDBC driver. Overrides the flat JPype inspection result, which cannot differentiate per-scheme requirements.",
+  "schemes": {
+    "Anonymous": {
+      "required_properties": [],
+      "optional_properties": [],
+      "notes": "No credentials — Jira must have anonymous access enabled."
+    },
+    "Basic": {
+      "required_properties": ["User", "Password"],
+      "optional_properties": [],
+      "notes": "Jira Cloud: use API token as Password. Jira Server: use account password."
+    },
+    "APIToken": {
+      "required_properties": ["User", "APIToken"],
+      "optional_properties": [],
+      "notes": "Jira Cloud only. User = email, APIToken = Atlassian API token."
+    },
+    "PAT": {
+      "required_properties": ["PAT"],
+      "optional_properties": [],
+      "notes": "Jira Server/Data Center only. Personal Access Token (not the same as API token)."
+    },
+    "OAuth": {
+      "required_properties": ["OAuthClientId", "OAuthClientSecret"],
+      "optional_properties": [],
+      "notes": "OAuth 2.0 (3LO). Requires an OAuth app registered in Atlassian Developer Console."
+    },
+    "Crowd": {
+      "required_properties": ["User", "Password"],
+      "optional_properties": [],
+      "notes": "Atlassian Crowd SSO. Jira Server/Data Center only."
+    },
+    "LDAP": {
+      "required_properties": ["User", "Password"],
+      "optional_properties": [],
+      "notes": "LDAP directory authentication. Jira Server/Data Center only."
+    },
+    "OKTA": {
+      "required_properties": ["User", "Password", "SSOLoginURL"],
+      "optional_properties": ["SSOProperties"],
+      "notes": "Okta SAML SSO. Requires Okta configured as Jira identity provider."
+    }
+  }
+}

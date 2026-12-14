@@ -1,0 +1,24 @@
+# Secrets and test artefacts — never commit (security review 2026-12-14, finding 4)
+.env
+oauth_cache/
+results/
+*.log
+*.dpapi
+
+# Environment / build
+.venv/
+__pycache__/
+*.pyc
+
+# Local-only files (internal instance details / personal credentials)
+config/credentials_override.json
+run_all.py
+run_jira.py
+run_quickbase.py
+run_square.py
+run_square_valid.py
+run_with_1password.py
+docs/security_review_*.md
+docs/auth_scheme_tester_inventory.xlsx
+docs/auth-scheme-tester-writeup.html
+.claude/
