@@ -138,13 +138,49 @@ API docs are available at **http://localhost:8000/docs**
 
 ## MCP Server (Claude Code)
 
-Register `mcp_server.py` as a stdio MCP server (`python mcp_server.py`, cwd = this folder).
+### Use with Claude Code
+
+1. Clone the repo and run the setup (creates `.venv` and installs `requirements.txt`):
+
+   ```bat
+   git clone https://github.com/ritikag25/auth-scheme-tester.git
+   cd auth-scheme-tester
+   setup.bat
+   ```
+
+2. Register the MCP server with Claude Code (user scope, so it's available in every project).
+   Replace `<repo>` with the full path of the cloned folder:
+
+   ```bat
+   claude mcp add auth-scheme-tester -s user -- "<repo>\.venv\Scripts\python.exe" "<repo>\mcp_server.py"
+   ```
+
+   Check it with `claude mcp list`. The tools appear in the **next** Claude Code session.
+
+3. Optional settings in `.env` (copy `.env.example`):
+   - `JAVA_HOME` if Java isn't on `PATH` (JDBC drivers).
+   - `AUTHTESTER_NIGHTLY_BASE`: CData's internal nightly build share, for the newest
+     nightly/Beta/QA builds. Ask the tool's owner for it. Without it, `download_driver`
+     uses CData's public build site (no sign-in), which has recent builds of many products
+     but not every product or the very latest build.
+
+4. Ask Claude in plain language, for example:
+   - *"Test all auth schemes of the Sage Intacct ADO.NET driver using 1Password."*
+   - *"Download the latest Jira JDBC driver and test Basic auth with this connection string: ..."*
+   - *"Run the auth tests for every installed JDBC connector we have 1Password items for."*
+
+   Claude asks before downloading or installing a driver (installing may show a Windows
+   admin prompt), and before filing any Jira ticket. Expect one 1Password approval per run.
+
+Prerequisites: Claude Code, Python 3.10+, a JDK (JDBC) or .NET Framework 4.x (ADO.NET),
+and the 1Password CLI with access to your test vault (or type credentials / pass a
+connection string instead).
 
 ### Guided workflow
 
 1. **Driver** — ask which edition (JDBC default, ODBC, ADO.NET). `find_driver(product)`
    lists what's installed in every edition; if the wanted edition is missing,
-   `download_driver(product, edition)` downloads the latest build from CData Builds and installs it
+   `download_driver(product, edition)` downloads the newest build (public site, or the nightly share if configured) and installs it
    (a Windows UAC prompt may appear). Then `load_driver(product=..., edition=...)`.
 2. **Credentials** — 1Password (`find_1password_items` → `fetch_from_1password`) or a
    connection string (`run_tests(connection_string=...)`).
