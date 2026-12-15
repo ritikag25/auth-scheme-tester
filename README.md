@@ -226,6 +226,31 @@ python batch_run.py run --only Workday,Jira --interactive             # attended
 python batch_run.py discover --edition adonet; python batch_run.py run --edition adonet   # other editions
 ```
 
+### Exploratory queries (one connection)
+
+`tools/query_session.py` keeps a single JDBC connection open for ad-hoc querying. It fetches credentials from 1Password once, so follow-up queries need no further approvals. Start it in the background:
+
+```
+python tools/query_session.py --jar "<path>\cdata.jdbc.sageintacct.jar" ^
+    --driver-class cdata.jdbc.sageintacct.SageIntacctDriver --url-prefix sageintacct ^
+    --props "{\"AuthScheme\":\"Basic\",\"Schema\":\"SageIntacct\"}" ^
+    --op-item "Sage Intacct" ^
+    --op-map "{\"User\":\">username\",\"Password\":\">password\",\"CompanyID\":\">Company ID\"}" ^
+    --dir C:\temp\session
+```
+
+`--op-map` maps each driver property to `<section>><field label>` in the 1Password item (empty section = fields outside any section). Put any logging properties (`Logfile`, `Verbosity`) in `--props` up front, since changing them means reconnecting.
+
+Then drop work files into the session folder:
+
+| File | Result |
+|---|---|
+| `<name>.sql` | Runs the query and writes `<name>.json`: column names and types, plus rows with SQL NULL as `null` (distinct from `""`) |
+| `<name>.py` | Runs the snippet with `conn` (the `java.sql.Connection`) and `out` (a list to append to) in scope, for checks like `getObject`/`wasNull`; writes `<name>.json` |
+| `stop` | Closes the connection and exits |
+
+`_status.json` in the folder shows `ready` once connected. Credential values are never printed or written to result files.
+
 ### Editions
 
 | Edition | Connects with | Loaded from | Metadata |
