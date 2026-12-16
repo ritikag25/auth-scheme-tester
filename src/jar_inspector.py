@@ -38,6 +38,52 @@ EXCLUDED_FROM_MUTATIONS = frozenset({
 # Properties always required regardless of scheme (structural, not auth)
 ALWAYS_INCLUDE = {"InitiateOAuth", "AuthScheme"}
 
+# sys_connection_props categories that hold credentials (Authentication, OAuth, SSO,
+# JWT OAuth, Kerberos, AWS Authentication, Azure Authentication…) — and ones that don't,
+# even though they contain passwords (a proxy password tests the proxy, not the source).
+_AUTH_CATEGORY = re.compile(r"auth|sso|jwt|kerberos|credential|token|saml", re.I)
+_NON_AUTH_CATEGORY = re.compile(r"proxy|firewall|ssl|logging|caching", re.I)
+
+
+def _norm(name: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", name.lower())
+
+
+def apply_prop_meta(driver_info: DriverInfo, rows: list[dict]) -> None:
+    """Record category, sensitivity and the AuthSchemes each property applies to
+    (Hierarchy 'AuthScheme=Basic,Okta') from sys_connection_props rows."""
+    for row in rows:
+        r = {str(k).lower(): ("" if v is None else str(v)) for k, v in row.items()}
+        name = r.get("propertyname") or r.get("name", "")
+        if not name:
+            continue
+        schemes: list[str] = []
+        for part in re.split(r"[;|]", r.get("hierarchy", "")):
+            key, _, vals = part.partition("=")
+            if key.strip().lower() == "authscheme":
+                schemes += [v.strip() for v in vals.split(",") if v.strip()]
+        sens = r.get("sensitivity", "").upper()
+        driver_info.prop_meta[_norm(name)] = {
+            "name": name, "category": r.get("category", ""), "sensitivity": sens, "schemes": schemes,
+            "type": r.get("type", "").lower(),
+        }
+        if sens in ("SENSITIVE", "PASSWORD") and name not in driver_info.secret_props:
+            driver_info.secret_props.append(name)
+
+
+def is_credential_for(driver_info: DriverInfo, prop: str, scheme: str) -> bool | None:
+    """Whether the driver's own metadata marks `prop` as a credential of `scheme`.
+    None when the driver gave no metadata for it (caller falls back to name rules)."""
+    m = driver_info.prop_meta.get(_norm(prop))
+    if m is None:
+        return None
+    if m["schemes"] and scheme.lower() not in {s.lower() for s in m["schemes"]}:
+        return False
+    cat = m["category"] or ""
+    if _NON_AUTH_CATEGORY.search(cat) or m.get("type") in ("bool", "boolean"):
+        return False            # on/off switches (UseSSO…) are settings, not credentials
+    return bool(_AUTH_CATEGORY.search(cat)) or m["sensitivity"] in ("SENSITIVE", "PASSWORD")
+
 
 def read_jar_metadata(jar_path: str) -> tuple[str, str]:
     """(driver_class, version) from META-INF/services/java.sql.Driver and the manifest.
@@ -184,6 +230,7 @@ class JarInspector:
     @staticmethod
     def _apply_connection_props(driver_info: DriverInfo, rows: list[dict]) -> None:
         """Fill properties, schemes, default scheme and secret props from sys_connection_props rows."""
+        apply_prop_meta(driver_info, rows)
         props: list[ConnectionProperty] = []
         for row in rows:
             r = {str(k).lower(): ("" if v is None else str(v)) for k, v in row.items()}
@@ -427,6 +474,32 @@ class JarInspector:
         driver_info.all_properties = props
         if schemes_seen:
             driver_info.supported_schemes = sorted(schemes_seen)
+
+        # Category / sensitivity / per-scheme hierarchy: getPropertyInfo() doesn't report
+        # them, but sys_connection_props does and needs no login (nothing is sent until
+        # a query touches the data source).
+        try:
+            no_oauth = Properties()
+            no_oauth.setProperty("InitiateOAuth", "OFF")
+            try:
+                conn = driver.connect(empty_url, no_oauth)
+            except Exception:
+                conn = driver.connect(empty_url, Properties())     # driver has no InitiateOAuth
+            try:
+                st = conn.createStatement()
+                rs = st.executeQuery(
+                    "SELECT PropertyName, Category, Sensitivity, Hierarchy, Type FROM sys_connection_props")
+                rows = []
+                while rs.next():
+                    rows.append({"PropertyName": rs.getString(1), "Category": rs.getString(2),
+                                 "Sensitivity": rs.getString(3), "Hierarchy": rs.getString(4),
+                                 "Type": rs.getString(5)})
+                st.close()
+                apply_prop_meta(driver_info, rows)
+            finally:
+                conn.close()
+        except Exception as e:
+            logger.info(f"sys_connection_props not readable without login: {e}")
 
     def _apply_driver_override(self, driver_info: DriverInfo) -> None:
         """

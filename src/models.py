@@ -74,6 +74,9 @@ class DriverInfo:
     target: str = ""                  # odbc: driver name; adonet: DLL path; python: module
     secret_props: list[str] = field(default_factory=list)   # flagged SENSITIVE/PASSWORD by the driver
     metadata_source: str = ""         # where schemes/properties came from
+    # From sys_connection_props, keyed by normalized property name:
+    # {"name", "category", "sensitivity", "schemes": [AuthSchemes it applies to; empty = all]}
+    prop_meta: dict[str, dict] = field(default_factory=dict)
 
 
 @dataclass

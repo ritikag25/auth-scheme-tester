@@ -32,7 +32,7 @@ sys.path.insert(0, str(ROOT))
 from src import bug_detector, builds_client, editions, installer_trust, op_mapping
 from src.jar_inspector import JarInspector, read_jar_metadata
 from src.jdbc_tester import JdbcTester, is_headless_oauth, is_oauth_case
-from src.test_generator import is_structural
+from src.test_generator import is_structural, is_address as _never_mutated_address
 from src.models import DriverInfo, JobStatus, MutationType, TestJob, TestStatus
 from src.reporter import Reporter
 from src.test_generator import TestGenerator
@@ -167,6 +167,24 @@ def _parse_connection_strings(text: str, schemes: list[str]) -> dict[str, dict[s
     if named:
         return {lower.get(named.lower(), named): props}
     return {s: dict(props) for s in schemes}
+
+
+def _split_conn_props(d, scheme: str, props: dict[str, str]) -> tuple[dict[str, str], dict[str, str]]:
+    """Connection-string props → (credentials to mutate, settings sent unchanged).
+
+    Works for any scheme, including ones with no built-in property list: the driver's
+    sys_connection_props says which props are credentials (Authentication/OAuth/SSO…
+    category or SENSITIVE/PASSWORD) and which AuthSchemes they apply to. Without that
+    metadata every non-structural prop is treated as a credential (previous behaviour)."""
+    from src.jar_inspector import is_credential_for
+    from src.jdbc_tester import is_secret_prop
+    creds, settings = {}, {}
+    for k, v in props.items():
+        verdict = is_credential_for(d, k, scheme) if d.prop_meta else True
+        if verdict is None:             # driver doesn't list it: go by the name
+            verdict = is_secret_prop(k)
+        (creds if verdict else settings)[k] = v
+    return creds, settings
 
 
 def _strip_scheme(props: dict[str, str]) -> dict[str, str]:
@@ -627,10 +645,20 @@ def run_tests(
         conn_by_scheme = _parse_connection_strings(connection_string, scheme_list)
     except ValueError as e:
         return json.dumps({"error": str(e)})
+    conn_trace: dict[str, dict] = {}
     for sch, cprops in conn_by_scheme.items():
         if sch not in scheme_list and schemes.strip().lower() == "all":
             scheme_list.append(sch)
-        direct.setdefault(sch, {}).update(cprops)
+        cred_part, settings = _split_conn_props(d, sch, cprops)
+        direct.setdefault(sch, {}).update(cred_part)
+        scoped = user_base.setdefault(sch, {})
+        for k, v in settings.items():
+            scoped.setdefault(k, v)     # explicit base_props win over the connection string
+        conn_trace[sch] = {"source": "connection string",
+                           "tested (missing/invalid)": [k for k in cred_part
+                                                        if not is_structural(k) and not _never_mutated_address(k)],
+                           "sent unchanged": sorted(settings) + [k for k in cred_part
+                                                                 if is_structural(k) or _never_mutated_address(k)]}
     if conn_by_scheme and schemes.strip().lower() == "all" and not op_item_names:
         # A connection string only covers the schemes it names.
         scheme_list = [sc for sc in scheme_list if sc.lower() in {k.lower() for k in conn_by_scheme}]
@@ -689,6 +717,8 @@ def run_tests(
         creds.update({k: str(v) for k, v in direct_ci.get(scheme.lower(), {}).items()})
         # Routing props mapped from 1Password (URL, CallbackURL…) are sent but never mutated.
         creds_by_scheme[scheme] = creds
+        if scheme in conn_trace:
+            trace = {**trace, **conn_trace[scheme]} if trace else conn_trace[scheme]
         if trace:
             mapping_trace[scheme] = trace
 

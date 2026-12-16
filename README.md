@@ -280,6 +280,12 @@ connection keywords the provider doesn't have, where JDBC ignores them.
 - `base_props` — flat (all schemes) or `{"*":{..},"OAuth":{"ConnectionType":"WQL"}}`.
   Merged over `config/drivers/<driver>.json` → `scheme_defaults`. Beats 1Password values.
 - `connection_string` — `AuthScheme=Basic;User=..;Password=..` or `{"Basic":"..","OAuth":".."}`.
+  Works for **any** scheme the driver offers, including ones with no built-in property list.
+  The driver's own `sys_connection_props` (read without logging in) decides which properties
+  are credentials. Those in an Authentication/OAuth/SSO/JWT/Kerberos category, or flagged
+  sensitive, and that apply to that AuthScheme get Missing/Invalid cases. Settings (page size,
+  include flags, on/off switches, proxy/firewall/SSL) and address properties (URL, tenant,
+  company) are sent unchanged. The output lists both per scheme.
 - `schemes` — `all`, `with_credentials`, or a comma list; `interactive=False` skips browser OAuth.
 - `probe_query` — optional; otherwise discovered from `sys_tables` on the VALID case.
 
