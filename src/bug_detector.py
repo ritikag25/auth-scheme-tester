@@ -8,6 +8,7 @@ than bugs, because the tester cannot tell them apart from a driver fault.
 Categories
   AUTH_BYPASS        mutation returned data (missing/invalid credential accepted)   — Critical
   SECRET_IN_ERROR    a supplied secret value appears in an error message            — High
+  SECRET_IN_LOG      a secret or token is written unmasked to the driver log        — High
   DRIVER_CRASH       bad/missing credential produces NPE, ClassCast, IndexOutOfBounds… — Medium
   HANG_ON_BAD_CREDS  mutation timed out while the valid case completed quickly      — Medium
   UNCLEAR_ERROR      rejection with an empty, null or class-name-only message       — Low
@@ -31,6 +32,7 @@ _EMPTY_MSG = re.compile(r"^\s*([\w.$]+(Exception|Error))?\s*(:\s*(null|none)?)?\
 SEVERITY = {
     "AUTH_BYPASS": "Critical",
     "SECRET_IN_ERROR": "High",
+    "SECRET_IN_LOG": "High",
     "DRIVER_CRASH": "Medium",
     "HANG_ON_BAD_CREDS": "Medium",
     "UNCLEAR_ERROR": "Low",
@@ -102,6 +104,21 @@ def analyze(job: TestJob) -> list[Finding]:
                 leaks, "Secret values never appear in error messages",
                 f"The value of {props} appears in the error text")
 
+        log_leaks = [r for r in rows if r.log_leaks]
+        if log_leaks:
+            what = ", ".join(sorted({p for r in log_leaks for p in r.log_leaks}))
+            findings.append(Finding(
+                id=f"F{len(findings) + 1}", category="SECRET_IN_LOG", severity=SEVERITY["SECRET_IN_LOG"],
+                scheme=scheme, title=f"{scheme}: {what} written to the driver log unmasked",
+                detail="With Logfile and Verbosity set, the driver writes a secret or token in plain "
+                       "text. Customers attach these logs to support tickets, so every credential in "
+                       "them is exposed. (Values are masked in this report.)",
+                cases=[r.label for r in log_leaks],
+                evidence=[f"{r.label}: {e}" for r in log_leaks for e in r.log_evidence][:6],
+                expected="Secrets and tokens are masked in the log at every Verbosity",
+                actual=f"{what} appear in plain text in the log",
+            ))
+
         crashes = [r for r in muts + ([valid] if valid else [])
                    if r and r.error_message and (_CRASH_CLASSES.search(" ".join(r.error_classes))
                                                  or _CRASH_CLASSES.search(r.error_message or ""))]
@@ -154,6 +171,8 @@ def jira_draft(job: TestJob, f: Finding, project: str = "DRIVERS") -> dict:
     summary = f"[{driver} JDBC {job.driver_version}] {f.title}"
     cases = "\n".join(f"- {c}" for c in f.cases)
     evidence = "\n".join(f"- `{e[:400]}`" for e in f.evidence)
+    log_step = ("0. Add Logfile=<path>;Verbosity=3 to the connection and open the log after each step.\n"
+                if f.category == "SECRET_IN_LOG" else "")
     description = f"""## Summary
 {f.detail}
 
@@ -164,7 +183,7 @@ def jira_draft(job: TestJob, f: Finding, project: str = "DRIVERS") -> dict:
 - Found by: CData Auth Scheme Tester (job {job.job_id})
 
 ## Steps to reproduce
-1. Connect with AuthScheme={f.scheme} and valid credentials; run a query that returns data — succeeds.
+{log_step}1. Connect with AuthScheme={f.scheme} and valid credentials; run a query that returns data — succeeds.
 2. Repeat with the property change listed under Affected cases (one at a time), using an empty OAuthSettingsLocation file for OAuth schemes.
 3. Run the same query.
 

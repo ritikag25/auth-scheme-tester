@@ -53,6 +53,15 @@ class BugDetectorTests(unittest.TestCase):
                   err="java.sql.SQLException: null"))
         self.assertEqual(self.cats(j), {"SECRET_IN_ERROR", "DRIVER_CRASH", "HANG_ON_BAD_CREDS", "UNCLEAR_ERROR"})
 
+    def test_secret_in_log(self):
+        v = R("All Valid", MutationType.VALID, TestStatus.PASS, connected=True, ms=4000)
+        v.log_leaks = ["Password"]
+        v.log_evidence = ["line 3: POST /login password=****"]
+        f = analyze(job(v))[0]
+        self.assertEqual((f.category, f.severity, f.is_bug), ("SECRET_IN_LOG", "High", True))
+        self.assertIn("line 3", f.evidence[0])
+        self.assertIn("Verbosity=3", jira_draft(job(v), f)["description"])
+
     def test_valid_rejected_is_triage(self):
         j = job(R("All Valid", MutationType.VALID, TestStatus.FAIL, err="401", kind="auth"))
         f = analyze(j)[0]

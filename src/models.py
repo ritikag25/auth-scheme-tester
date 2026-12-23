@@ -116,6 +116,9 @@ class TestResult:
     error_kind: str = ""               # timeout | infra | auth | config | other
     error_classes: list[str] = field(default_factory=list)   # Java exception classes in the cause chain
     leaked_props: list[str] = field(default_factory=list)    # secret props whose value appeared in the raw error
+    log_leaks: list[str] = field(default_factory=list)       # secrets written unmasked to the driver log
+    log_evidence: list[str] = field(default_factory=list)    # "line N: ..." with the secret masked
+    log_scanned: bool = False                                 # a driver log was captured and scanned
 
 
 @dataclass

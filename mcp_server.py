@@ -597,6 +597,7 @@ def run_tests(
     timeout_s: int = 90,
     connection_string: str = "",
     interactive: bool = True,
+    log_scan: bool = True,
 ) -> str:
     """
     Run the auth test suite for a loaded driver and export an Excel report.
@@ -623,6 +624,9 @@ def run_tests(
     timeout_s    — Per-case timeout. Interactive OAuth (browser sign-in) gets 300s.
     interactive  — False skips schemes that need a browser sign-in (listed under not_tested);
                    use for unattended batch runs.
+    log_scan     — Run every case with a temporary Logfile (Verbosity=3) and report any
+                   secret or token written to it unmasked (SECRET_IN_LOG). The log is
+                   deleted after the scan. A Logfile you pass is scanned and kept.
 
     Verdicts: PASS / FAIL (security finding or valid creds failing) / ERROR (network,
     timeout — no verdict) / INCONCLUSIVE (baseline or control failed) / SKIPPED.
@@ -784,7 +788,7 @@ def run_tests(
                   status=JobStatus.QUEUED, total_cases=len(cases), created_at=_now())
     _jobs[job.job_id] = job
 
-    tester = JdbcTester(timeout_s=timeout_s, probe_query=probe_query or None)
+    tester = JdbcTester(timeout_s=timeout_s, probe_query=probe_query or None, log_scan=log_scan)
     try:
         _run_async(tester.run_job(job, d, cases))
     except Exception as e:
@@ -827,6 +831,9 @@ def run_tests(
         ],
         "1password_mapping": mapping_trace or None,
         "probe_queries": probes,
+        "log_scan": ({"cases_scanned": sum(r.log_scanned for r in job.results),
+                      "leaks": [{"label": r.label, "leaked": r.log_leaks} for r in job.results if r.log_leaks]}
+                     if log_scan else "off"),
         "security_findings": security,
         "other_failures": other_fail,
         "errors_and_inconclusive": needs_review,

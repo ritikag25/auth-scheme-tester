@@ -116,6 +116,48 @@ def is_secret_prop(name: str) -> bool:
     return bool(_SECRET_NAME.search(name))
 
 
+# Secrets the driver obtains itself (tokens) never appear in the connection props, so the
+# log is also searched for them by shape: an auth header or a token/secret field whose value
+# is long and not masked. 12+ chars keeps short enum values and "****" out.
+_LOG_SECRET_SHAPES = [
+    ("Authorization header", re.compile(
+        r"(authorization\"?\s*[:=]\s*\"?(?:(?:bearer|basic|token|oauth|sharedkey|ssws)\s+)?)([^\s\"',;]{12,})",
+        re.IGNORECASE)),
+    ("API key header", re.compile(
+        r"((?:x-api-key|api-key|apikey|private-token|x-auth-token)\"?\s*[:=]\s*\"?)([^\s\"',;&]{12,})",
+        re.IGNORECASE)),
+    ("token or secret field", re.compile(
+        r"((?<![\w-])(?:access_token|refresh_token|id_token|client_secret|auth_token|password)\"?\s*[:=]\s*\"?)"
+        r"([^\s\"',;&}<]{12,})",
+        re.IGNORECASE)),
+]
+_MASKED = re.compile(r"^(\*+|x{4,}|\[?(hidden|redacted|masked|removed)\]?|<[^>]*>|\$\{.*\}|null|true|false)$",
+                     re.IGNORECASE)
+
+
+def scan_log(text: str, secrets: dict[str, str]) -> tuple[list[str], list[str]]:
+    """Find secrets written to a driver log. secrets: {prop name: value} supplied for the case
+    (values of 6+ chars). Returns (what leaked, evidence lines with every secret masked)."""
+    secrets = {k: str(v) for k, v in secrets.items() if v and len(str(v)) >= 6}
+    found: dict[str, str] = {}
+    for n, line in enumerate(text.splitlines(), 1):
+        hits = [k for k, v in secrets.items() if v in line]
+        shape_vals: list[str] = []
+        for label, rx in _LOG_SECRET_SHAPES:
+            for m in rx.finditer(line):
+                val = m.group(2)
+                if not _MASKED.match(val) and "***" not in val and not any(val in v for v in secrets.values()):
+                    hits.append(label)
+                    shape_vals.append(val)
+        for h in hits:
+            if h not in found:
+                masked = line
+                for v in list(secrets.values()) + shape_vals:
+                    masked = masked.replace(v, "****")
+                found[h] = f"line {n}: {masked.strip()[:240]}"
+    return sorted(found), [found[k] for k in sorted(found)]
+
+
 def is_oauth_case(scheme: str, props: dict[str, str]) -> bool:
     s = scheme.lower()
     return "oauth" in s or s in _OAUTH_SCHEMES or any(k.lower() in _OAUTH_PROPS for k in props)
@@ -176,11 +218,15 @@ class JdbcTester:
         timeout_s: int = 90,
         interactive_timeout_s: int = 300,
         probe_query: str | None = None,
+        log_scan: bool = True,
+        log_verbosity: int = 3,
     ):
         self._executor = ThreadPoolExecutor(max_workers=max_workers)
         self.timeout_s = timeout_s
         self.interactive_timeout_s = interactive_timeout_s
         self.probe_query = probe_query
+        self.log_scan = log_scan              # log every case and scan it for unmasked secrets
+        self.log_verbosity = log_verbosity    # 3 = HTTP headers and bodies
 
     async def run_job(
         self,
@@ -275,6 +321,22 @@ class JdbcTester:
                     # Never pop a browser per mutation; headless grants can still fetch a token.
                     props["InitiateOAuth"] = "REFRESH" if (captured or not headless) else "GETANDREFRESH"
 
+        # Driver log for the secret-masking check. Added after the cache path is derived, so
+        # it never changes the VALID cache file name. A log the caller set is scanned but kept.
+        log_path, own_log, log_keys = "", False, []
+        if self.log_scan:
+            log_path = next((str(v) for k, v in props.items() if k.lower() == "logfile" and v), "")
+            if not log_path:
+                fd, log_path = tempfile.mkstemp(suffix=".log", prefix="authtest_log_")
+                os.close(fd)
+                own_log = True
+                props["Logfile"] = log_path
+                log_keys.append("Logfile")
+            if not any(k.lower() == "verbosity" for k in props):
+                # The default (1) logs almost nothing; 3 includes HTTP headers and bodies.
+                props["Verbosity"] = str(self.log_verbosity)
+                log_keys.append("Verbosity")
+
         spec = {
             **driver_spec(driver_info),
             "props": props,
@@ -282,9 +344,32 @@ class JdbcTester:
             "discover": True,
         }
         start = time.monotonic()
+        log_leaks: list[str] = []
+        log_evidence: list[str] = []
+        log_scanned = False
         try:
             out = _run_worker(spec, timeout)
         finally:
+            if log_path:
+                # Scan before the VALID token cache is re-encrypted, so tokens the driver
+                # obtained can be searched for by value too.
+                secrets = {k: v for k, v in props.items()
+                           if (is_secret_prop(k) or k in driver_info.secret_props)
+                           and not _is_file_reference(k, str(v))}
+                secrets.update(_read_cache_tokens(props.get("OAuthSettingsLocation", "")))
+                try:
+                    text = Path(log_path).read_text(encoding="utf-8", errors="replace")
+                    log_scanned = bool(text.strip())
+                    log_leaks, log_evidence = scan_log(text, secrets)
+                except OSError as e:
+                    logger.warning(f"Could not read driver log for {case.label}: {e}")
+                if own_log:
+                    try:
+                        os.unlink(log_path)        # it may hold secrets
+                    except OSError:
+                        pass
+            for k in log_keys:
+                props.pop(k, None)                 # later workers (token capture) must not log here
             if temp_cache:
                 try:
                     os.unlink(temp_cache)
@@ -364,6 +449,8 @@ class JdbcTester:
                     reason += (" The error isn't a recognised auth/config message, but the same "
                                "query succeeds with valid credentials — review the message.")
 
+        if log_leaks:
+            reason += f" LOG: {', '.join(log_leaks)} written to the driver log unmasked."
         result = _result(
             case, status, connected, reason, error=error, url=url,
             duration_ms=elapsed, probe=probe,
@@ -371,6 +458,7 @@ class JdbcTester:
         result.error_kind = kind
         result.error_classes = [c.get("class", "") for c in out.get("error_chain") or []]
         result.leaked_props = leaked
+        result.log_leaks, result.log_evidence, result.log_scanned = log_leaks, log_evidence, log_scanned
         logger.info(f"  [{status.value}] {case.label} ({elapsed:.0f}ms) — {reason}")
         return result
 
@@ -415,41 +503,53 @@ def _with_other(other: str, key: str, value: str) -> str:
     return ";".join(parts + [f"{key}={value}"])
 
 
-def _read_refresh_token(path: str) -> str:
-    """Refresh token from an unencrypted CData OAuth settings file ('' if absent/encrypted)."""
+def _cache_values(path: str, names: tuple[str, ...]) -> dict[str, str]:
+    """Values of the named keys (normalized: lower case, no '_persist_' or '_') from an
+    unencrypted CData OAuth settings file. {} if absent or encrypted."""
     try:
-        text = Path(path).read_text(encoding="utf-8-sig", errors="replace").strip()
+        text = Path(path).read_text(encoding="utf-8-sig", errors="replace").strip() if path else ""
     except OSError:
-        return ""
+        return {}
     if not text or text.lower().startswith("encrypted:"):
-        return ""
+        return {}
+
+    def norm(key) -> str:
+        return str(key).strip().strip('"').lower().replace("_persist_", "").replace("_", "")
+
+    out: dict[str, str] = {}
     try:
-        def find(o):
+        def walk(o):
             if isinstance(o, dict):
                 for k, v in o.items():
-                    if str(k).lower().replace("_", "") in ("oauthrefreshtoken", "refreshtoken") and v:
-                        return str(v)
-                    got = find(v)
-                    if got:
-                        return got
+                    if norm(k) in names and v and not isinstance(v, (dict, list)):
+                        out.setdefault(norm(k), str(v))
+                    walk(v)
             elif isinstance(o, list):
                 for v in o:
-                    got = find(v)
-                    if got:
-                        return got
-            return ""
-        return find(json.loads(text))
+                    walk(v)
+        walk(json.loads(text))
     except ValueError:
-        # key=value / key: value lines
+        # key=value / key: value lines; CData writes e.g. _persist_oauthrefreshtoken=<value>
         for line in text.splitlines():
             for sep in ("=", ":"):
                 if sep in line:
                     key, _, val = line.partition(sep)
-                    # CData writes e.g. _persist_oauthrefreshtoken=<value>
-                    name = key.strip().strip('"').lower().replace("_persist_", "").replace("_", "")
-                    if name in ("oauthrefreshtoken", "refreshtoken"):
-                        return val.strip().strip('",;')
-        return ""
+                    if norm(key) in names and val.strip():
+                        out.setdefault(norm(key), val.strip().strip('",;'))
+                    break
+    return out
+
+
+def _read_refresh_token(path: str) -> str:
+    """Refresh token from an unencrypted CData OAuth settings file ('' if absent/encrypted)."""
+    vals = _cache_values(path, ("oauthrefreshtoken", "refreshtoken"))
+    return vals.get("oauthrefreshtoken") or vals.get("refreshtoken", "")
+
+
+def _read_cache_tokens(path: str) -> dict[str, str]:
+    """Tokens the driver cached, labelled for the log scan ({} if absent/encrypted)."""
+    vals = _cache_values(path, ("oauthrefreshtoken", "refreshtoken", "oauthaccesstoken", "accesstoken"))
+    return {("cached refresh token" if "refresh" in k else "cached access token"): v for k, v in vals.items()}
 
 
 def _run_worker(spec: dict, timeout: int) -> dict:

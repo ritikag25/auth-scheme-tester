@@ -210,6 +210,7 @@ connection string instead).
 |---|---|---|
 | AUTH_BYPASS | Critical | A missing/invalid credential still returned data (control case passed) |
 | SECRET_IN_ERROR | High | A supplied secret value appears in an error message |
+| SECRET_IN_LOG | High | A secret or token is written unmasked to the driver log (every case runs with a temporary `Logfile` at `Verbosity=3`; the log is deleted after the scan) |
 | DRIVER_CRASH | Medium | NPE / ClassCast / IndexOutOfBounds… instead of a clear auth error |
 | HANG_ON_BAD_CREDS | Medium | Mutation timed out while the valid case was fast |
 | UNCLEAR_ERROR | Low | Rejection with an empty or class-name-only message |
@@ -287,6 +288,7 @@ connection keywords the provider doesn't have, where JDBC ignores them.
   include flags, on/off switches, proxy/firewall/SSL) and address properties (URL, tenant,
   company) are sent unchanged. The output lists both per scheme.
 - `schemes` — `all`, `with_credentials`, or a comma list; `interactive=False` skips browser OAuth.
+- `log_scan` — on by default: logs every case and reports secrets or tokens written unmasked. A `Logfile` you pass is scanned and kept.
 - `probe_query` — optional; otherwise discovered from `sys_tables` on the VALID case.
 
 1Password approval is per calling process. All `op` calls go through the MCP server process
