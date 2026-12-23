@@ -488,12 +488,23 @@ class JdbcTester:
                  if k not in ("InitiateOAuth", "OAuthSettingsLocation")}
         digest = hashlib.sha256(json.dumps(ident, sort_keys=True).encode()).hexdigest()[:12]
         OAUTH_CACHE_DIR.mkdir(exist_ok=True)
-        path = OAUTH_CACHE_DIR / f"{driver_info.jdbc_url_prefix}_{case.auth_scheme}_{digest}.json"
+        path = OAUTH_CACHE_DIR / _cache_file_name(driver_info.jdbc_url_prefix, case.auth_scheme, digest)
         if not path.exists():
             # Must exist: CData drivers ignore a missing OAuthSettingsLocation and fall back
             # to their default cache, which would mix in tokens from other credentials.
             path.write_text("{}", encoding="utf-8")
         return str(path)
+
+
+def _cache_file_name(url_prefix: str, scheme: str, digest: str) -> str:
+    """Token-cache file name that is valid on Windows.
+
+    URL prefixes such as "cdata:mailchimp" contain ':' — on NTFS "cdata:mailchimp_x.json" is an
+    alternate data stream of a file named "cdata", not a file, so the cache could not be read back.
+    Safe prefixes ("msteams", "googlespanner") keep their existing names, so warm caches still match.
+    """
+    safe = lambda s: re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "_", s).strip(" ._") or "driver"
+    return f"{safe(url_prefix)}_{safe(scheme)}_{digest}.json"
 
 
 def _with_other(other: str, key: str, value: str) -> str:
