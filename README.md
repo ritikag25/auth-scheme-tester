@@ -300,6 +300,9 @@ connection keywords the provider doesn't have, where JDBC ignores them.
   (`{"Basic":"(none)","OAuthISU":"ISU AuthScheme"}`) → a section whose name contains the
   scheme name → the whole item restricted to the scheme's known props. If a property has two
   different candidate values, the scheme is **SKIPPED** with the candidates listed — never guessed.
+  `Key: value` / `Key = value` lines in the item's **notes** count as fields too (shown as
+  `notes › Key`), and a notes line holding a connection string is parsed like one. A notes key
+  that disagrees with a real field is ambiguous, not overridden.
 - `credentials` — `{"Basic":{"User":"..","Password":".."}}`; overrides 1Password per prop.
 - Per-driver config `config/drivers/<name>.json`: `scheme_defaults` (e.g. Sage Intacct Basic →
   `Schema=SageIntacct`), `op_sections` (usual 1Password section per scheme) and `scheme_props`

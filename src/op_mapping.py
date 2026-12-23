@@ -82,10 +82,12 @@ class OpField:
     label: str
     value: str
     type: str = ""
+    from_notes: bool = False   # a "key: value" line of the item's notes, not a real field
 
     @property
     def source(self) -> str:
-        return f"{self.item} › {self.section or NO_SECTION} › {self.label}"
+        notes = "notes › " if self.from_notes else ""
+        return f"{self.item} › {self.section or NO_SECTION} › {notes}{self.label}"
 
 
 @dataclass
@@ -156,6 +158,7 @@ def _fetch_items(item_names: list[str]) -> dict[str, list[OpField]]:
                 fields.append(OpField(item=item.get("title", ""), section="", label="website",
                                       value=str(urls[0]["href"]), type="URL"))
             fields = [f for f in fields if f.label and f.value]
+            fields += notes_fields(fields)
             for key in {item.get("title", ""), item.get("id", "")}:
                 if key:
                     _op_cache[key] = fields
@@ -178,8 +181,52 @@ def describe_items(items: dict[str, list[OpField]]) -> dict:
     for name, fields in items.items():
         sections: dict[str, list[str]] = {}
         for f in fields:
-            sections.setdefault(f.section or NO_SECTION, []).append(f.label)
+            label = f"notes › {f.label}" if f.from_notes else f.label
+            sections.setdefault(f.section or NO_SECTION, []).append(label)
         out[name] = sections
+    return out
+
+
+_NOTES_LABELS = {"notesplain", "notes"}
+_NOTE_LINE = re.compile(r"^\s*(?:[-*•>#]+\s*)*(?P<key>[^:=]{1,40}?)\s*[:=]\s*(?P<value>.+?)\s*$")
+_JDBC_PREFIX = re.compile(r"^\s*jdbc:[a-z0-9]+:", re.I)
+
+
+def parse_notes(text: str) -> list[tuple[str, str]]:
+    """`Key: value` / `Key = value` lines of a notes field → [(key, value)].
+
+    A line holding a connection string (`User=a;Password=b`, optionally `jdbc:x:`-prefixed)
+    comes back as ("connection string", line) so the normal connection-string parsing
+    handles it. Free text, URLs and over-long keys are skipped.
+    """
+    out: list[tuple[str, str]] = []
+    for raw in text.splitlines():
+        line = raw.strip().strip("*_`").strip()
+        if not line:
+            continue
+        body = _JDBC_PREFIX.sub("", line)
+        if ";" in body and body.count("=") >= 2:
+            out.append(("connection string", body))
+            continue
+        m = _NOTE_LINE.match(line)
+        if not m:
+            continue
+        key = m.group("key").strip().strip("*_`").strip()
+        value = m.group("value").strip().strip("`").strip()
+        if (not key or not value or value.startswith("//") or len(key.split()) > 4
+                or not re.search(r"[A-Za-z]", key)):
+            continue
+        out.append((key, value))
+    return out
+
+
+def notes_fields(fields: list[OpField]) -> list[OpField]:
+    """Extra fields for the `key: value` lines of an item's notes."""
+    out = []
+    for f in fields:
+        if norm(f.label) in _NOTES_LABELS and not f.from_notes:
+            out += [OpField(item=f.item, section=f.section, label=k, value=v, from_notes=True)
+                    for k, v in parse_notes(f.value)]
     return out
 
 
