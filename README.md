@@ -200,6 +200,7 @@ connection string instead).
 | `find_1password_items` | Item **titles** matching product names (no values) |
 | `fetch_from_1password` | One `op` call → item **sections and field labels only** |
 | `run_tests` | Maps credentials per scheme, runs every case, detects bugs, exports Excel |
+| `wire_check` | Which auth header the driver really sends per scheme: points the host property at a local HTTP server and connects with generated dummy credentials (no 1Password, nothing sent to the data source). See [Wire check](#wire-check) |
 | `draft_jira_ticket` | Jira bug draft (summary + Markdown description, secrets masked) for one finding |
 | `get_results` | Results for a job (filter by status) |
 | `list_jobs` | Jobs run this session |
@@ -217,6 +218,28 @@ connection string instead).
 | VALID_REJECTED | Needs triage | Valid credentials failed (could be credentials, not the driver) |
 
 Findings appear in `run_tests` output and in the Excel **Bug Candidates** sheet.
+
+### Wire check
+
+CData drivers mask the whole `Authorization` value in their logs (`Authorization: ******`,
+even the Basic/Bearer word), so the header kind is checked on the wire instead.
+`wire_check(driver_id, schemes="all")` runs each scheme against a local HTTP server that
+records every request and answers 401:
+
+| Result | Severity | Trigger |
+|---|---|---|
+| AUTH_HEADER_ON_NO_AUTH | High | `None`/`Anonymous` sent an Authorization header |
+| WRONG_AUTH_HEADER | High | Header kind doesn't fit the scheme (Basic for `Basic`; Bearer for `PAT`/token/OAuth-family schemes; other schemes are recorded only, or set `expected_auth_header` in `config/drivers/<name>.json`) |
+| CREDENTIAL_ALTERED | High | Header holds the supplied credential but changed (quotes, a suffix on the user name) |
+| CREDENTIAL_NOT_SENT | High | Header present but holds none of the supplied credentials (`Bearer null`) |
+| SECRET_IN_URL | High | A supplied secret appears in the request URL |
+| NO_UPFRONT_VALIDATION | Low | An authenticated request was sent although a credential was missing |
+| NOT_CHECKABLE | — | Nothing reached the server (https-only driver, fixed API host, lazy driver) or the driver stopped before sending a credential; the note says why |
+
+OAuth-family schemes are checked with `InitiateOAuth=OFF` and a dummy `OAuthAccessToken`.
+Pass `url_prop` when the host property isn't one of URL, BaseURL, ServerURL, InstanceURL,
+Server or Host, and `base_props` for anything the driver asks for before authenticating.
+The JSON report is saved under `results/`.
 
 ### Batch runs
 

@@ -29,7 +29,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
-from src import bug_detector, builds_client, editions, installer_trust, op_mapping
+from src import bug_detector, builds_client, editions, installer_trust, op_mapping, wire_check as _wire
 from src.jar_inspector import JarInspector, read_jar_metadata
 from src.jdbc_tester import JdbcTester, is_headless_oauth, is_oauth_case
 from src.test_generator import is_structural, is_address as _never_mutated_address
@@ -907,6 +907,77 @@ def find_1password_items(products: list[str] | None = None, query: str = "") -> 
     titles = sorted({i["title"] for i in items if not q or q in i["title"].lower()})
     return json.dumps({"count": len(titles), "titles": titles[:500],
                        "truncated": len(titles) > 500}, indent=2)
+
+
+@mcp.tool()
+def wire_check(driver_id: str, schemes: str = "all", url_prop: str = "",
+               base_props: str = "{}", timeout_s: int = 60) -> str:
+    """
+    Check which auth header the driver actually SENDS for each scheme. Driver logs mask the
+    whole header (even Basic/Bearer), so this points the driver's host property at a local
+    HTTP server and connects with generated DUMMY credentials. No 1Password, no real
+    credentials, nothing sent to the data source.
+
+    Reports per scheme: header kind vs the scheme (Basic / Bearer / none for None/Anonymous),
+    whether the header carries exactly the supplied credential (catches "Bearer null",
+    quoted tokens, altered user names), secrets in the URL, and requests sent although a
+    credential was missing (no up-front validation).
+
+    url_prop   — the property holding the host (default: first of URL, BaseURL, ServerURL,
+                 InstanceURL, Server, Host the driver has). Server/Host also get Port.
+    base_props — extra non-credential props, flat or per scheme ('{"*":{...},"Basic":{...}}').
+    OAuth-family schemes are checked with InitiateOAuth=OFF and a dummy OAuthAccessToken.
+    Drivers that need https or call a fixed API host are reported NOT_CHECKABLE.
+    """
+    d = _drivers.get(driver_id)
+    if not d:
+        return json.dumps({"error": f"Driver '{driver_id}' not loaded. Call load_driver first."})
+    names = {p.name.lower(): p.name for p in d.all_properties}
+    host = names.get(url_prop.lower()) if url_prop else next(
+        (names[h.lower()] for h in _wire.HOST_PROPS if h.lower() in names), "")
+    if not host:
+        return json.dumps({"error": "No host property found; pass url_prop (the property that holds "
+                                    "the server address)."})
+    scheme_list = (list(d.supported_schemes) or [""]) if schemes.strip().lower() == "all" else \
+        [s.strip() for s in schemes.split(",") if s.strip()]
+    try:
+        user_base = _split_base_props(_loads("base_props", base_props), scheme_list)
+    except ValueError as e:
+        return json.dumps({"error": str(e)})
+    base = _merge_base(_inspector.get_scheme_defaults(d), user_base)
+    override = _inspector._driver_cfg(d).get("expected_auth_header", {})
+
+    plan, skipped = [], {}
+    for sc in scheme_list:
+        oauth = bool(sc) and is_oauth_case(sc, {})
+        b = {**base.get("*", {}), **base.get(sc, {})}
+        b.pop(host, None)
+        if oauth:
+            creds = {"OAuthAccessToken": _wire.dummy_value("OAuthAccessToken")}
+            b["InitiateOAuth"] = "OFF"
+        elif sc.lower() in ("none", "anonymous", "noauth"):
+            creds = {}
+        else:
+            props = _inspector.get_scheme_props(d, sc) or []
+            creds = {p: _wire.dummy_value(p) for p in props
+                     if not is_structural(p) and not _never_mutated_address(p, sc)}
+            if not creds:
+                skipped[sc] = "credential properties for this scheme are unknown"
+                continue
+        plan.append({"scheme": sc, "creds": creds, "base": b, "set_authscheme": bool(sc),
+                     "expected": _wire.expected_kind(sc, oauth, override)})
+
+    rows = _wire.run(d, plan, host, timeout_s)
+    report = {"driver": {"class": d.driver_class, "version": d.driver_version}, "host_property": host,
+              "results": rows, "skipped": skipped or None}
+    path = ROOT / "results" / f"wire_check_{d.jdbc_url_prefix}_{datetime.datetime.now():%Y%m%d_%H%M%S}.json"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    report["summary"] = {r["scheme"]: r["status"] for r in rows}
+    report["report_file"] = str(path)
+    report["next_step"] = ("Explain each High issue (driver bug) and each NOT_CHECKABLE scheme. "
+                           "NO_UPFRONT_VALIDATION is Low: worth a ticket only if the error is unclear.")
+    return json.dumps(report, indent=2)
 
 
 @mcp.tool()
