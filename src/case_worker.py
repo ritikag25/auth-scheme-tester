@@ -16,7 +16,6 @@ Spec:
   probe_query      — run exactly this to prove authentication (mutation cases)
   discover         — when no probe_query: find a table that returns data (VALID case)
   max_candidates   — how many tables to try while discovering
-  capture_refresh_token — interactive OAuth: run GetOAuthAccessToken and return the token
 Result:
   connected (bool), probe_query, error, error_chain[], phase, driver_version
   inspect mode: properties[] (PropertyName, Values, Default, Required, Sensitivity…)
@@ -80,18 +79,6 @@ def _inspect(conn):
     raise RuntimeError("Driver has no sys_connection_props table")
 
 
-def _capture(conn):
-    # Interactive OAuth: get a refresh token via the driver's own procedure (opens the
-    # browser once) so CONTROL/mutation cases can run headlessly. The token goes back
-    # to the parent over the pipe only — never logged.
-    cols, rows = conn.query("EXEC GetOAuthAccessToken AuthMode = 'APP'")
-    idx = {c.lower(): i for i, c in enumerate(cols)}
-    token = rows[0][idx["oauthrefreshtoken"]] if rows and "oauthrefreshtoken" in idx else None
-    if not token:
-        raise RuntimeError(f"GetOAuthAccessToken returned no OAuthRefreshToken (columns: {sorted(idx)})")
-    return str(token)
-
-
 def _discover(conn, spec, result):
     candidates = _candidate_tables(conn)
     if not candidates:
@@ -139,10 +126,6 @@ def main():
             if spec.get("mode") == "inspect":
                 result["phase"] = "inspect"
                 result["properties"] = _inspect(conn)
-                result["connected"] = True
-            elif spec.get("capture_refresh_token"):
-                result["phase"] = "capture"
-                result["captured_refresh_token"] = _capture(conn)
                 result["connected"] = True
             elif spec.get("probe_query"):
                 result["phase"] = "probe"

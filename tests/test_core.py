@@ -195,7 +195,8 @@ class AddressPropTests(unittest.TestCase):
         for c in cases:
             if c.mutated_property:
                 mutated.setdefault(c.auth_scheme, set()).add(c.mutated_property)
-        self.assertNotIn("AzureAD", mutated)
+        # Delegated sign-in: the tenant is never mutated; only the signed-in token is.
+        self.assertEqual(mutated["AzureAD"], {"OAuthAccessToken"})
         self.assertEqual(mutated["AzureServicePrincipal"], {"AzureTenant", "OAuthClientId", "OAuthClientSecret"})
 
 

@@ -20,7 +20,7 @@ import logging
 import re
 import uuid
 
-from .jdbc_tester import is_oauth_case
+from .jdbc_tester import is_headless_oauth, is_oauth_case
 from .models import DriverInfo, ExpectedOutcome, MutationType, TestCase
 
 logger = logging.getLogger(__name__)
@@ -159,6 +159,15 @@ class TestGenerator:
                     bad = _make_invalid_value(prop)
                     p[prop] = bad
                     cases.append(case(f"Invalid {prop}", MutationType.INVALID_VALUE, p, prop=prop, value=bad))
+                if (is_oauth_case(scheme, props) and not is_headless_oauth(scheme, props)
+                        and "OAuthAccessToken" not in targets):
+                    # Interactive sign-in: later cases reuse its token, so check that a bad
+                    # token is refused too (run with InitiateOAuth=OFF, no refresh token).
+                    p = dict(props)
+                    bad = _make_invalid_value("OAuthAccessToken")
+                    p["OAuthAccessToken"] = bad
+                    cases.append(case("Invalid OAuthAccessToken", MutationType.INVALID_VALUE, p,
+                                      prop="OAuthAccessToken", value=bad))
 
         logger.info(f"Generated {len(cases)} test cases for {len(schemes)} scheme(s)")
         return cases

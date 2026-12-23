@@ -345,6 +345,11 @@ For each **scheme × catalog × schema** combination:
 3. **MISSING\_\*** / **INVALID\_\*** — drop / corrupt one supplied credential at a time
    (routing props like URL, CallbackURL, ConnectionType are never mutated). Same probe query.
 
+**Interactive (browser) OAuth signs in once per run.** CONTROL and mutation cases reuse the
+VALID sign-in's refresh token (`InitiateOAuth=REFRESH`) or, when the provider issues none
+(e.g. Mailchimp), its access token (`InitiateOAuth=OFF`). An extra **Invalid
+OAuthAccessToken** case checks that a bad token is refused. The browser never opens a second time.
+
 ### Verdicts
 
 | Status | Meaning |
@@ -355,9 +360,9 @@ For each **scheme × catalog × schema** combination:
 | **INCONCLUSIVE** | VALID or CONTROL failed, so mutation results prove nothing |
 | **SKIPPED** | No credentials, or ambiguous 1Password mapping |
 
-Exception: with `InitiateOAuth=REFRESH` and a refresh token present, a connected
+Exception: with a token from the sign-in present (refresh or access token), a connected
 INVALID/MISSING `OAuthClientId`/`OAuthClientSecret` is expected (PASS) — the driver uses the
-refresh token directly.
+token directly.
 
 ---
 

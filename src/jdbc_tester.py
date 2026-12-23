@@ -208,6 +208,7 @@ class _SchemeState:
     control_ok: bool | None = None
     control_reason: str = ""
     refresh_token: str = ""        # captured after an interactive VALID; memory only
+    access_token: str = ""         # same, for providers that issue no refresh token
     capture_error: str = ""
 
 
@@ -292,6 +293,7 @@ class JdbcTester:
         user_set_initiate = "InitiateOAuth" in props
         temp_cache: str | None = None
         timeout = self.timeout_s
+        token_given = False      # a token from the VALID sign-in was injected
 
         if oauth:
             if case.mutation_type == MutationType.VALID:
@@ -312,14 +314,28 @@ class JdbcTester:
                 os.write(fd, b"{}")
                 os.close(fd)
                 props["OAuthSettingsLocation"] = temp_cache
-                captured = bool(st.refresh_token) and "OAuthRefreshToken" not in props
-                if captured:
-                    # Interactive flow: use the refresh token captured after VALID, so the
-                    # driver must exchange client id/secret + token at the token endpoint.
-                    props["OAuthRefreshToken"] = st.refresh_token
-                if not user_set_initiate:
-                    # Never pop a browser per mutation; headless grants can still fetch a token.
-                    props["InitiateOAuth"] = "REFRESH" if (captured or not headless) else "GETANDREFRESH"
+                if mutation and case.mutated_property == "OAuthAccessToken" and not headless_creds(case):
+                    # The signed-in token replaced by a bad one: no refresh token and no
+                    # sign-in, so the driver has to use the token exactly as given.
+                    props.pop("OAuthRefreshToken", None)
+                    props["InitiateOAuth"] = "OFF"
+                else:
+                    captured = bool(st.refresh_token) and "OAuthRefreshToken" not in props
+                    access = (not captured and bool(st.access_token)
+                              and "OAuthAccessToken" not in props)
+                    if captured:
+                        # Interactive flow: use the refresh token captured after VALID, so the
+                        # driver must exchange client id/secret + token at the token endpoint.
+                        props["OAuthRefreshToken"] = st.refresh_token
+                    elif access:
+                        # No refresh token (e.g. Mailchimp tokens never expire): reuse the
+                        # access token from the VALID sign-in instead of signing in again.
+                        props["OAuthAccessToken"] = st.access_token
+                    token_given = captured or access
+                    if not user_set_initiate:
+                        # Never pop a browser per mutation; headless grants can still fetch a token.
+                        props["InitiateOAuth"] = ("OFF" if access else
+                                                  "REFRESH" if (captured or not headless) else "GETANDREFRESH")
 
         # Driver log for the secret-masking check. Added after the cache path is derived, so
         # it never changes the VALID cache file name. A log the caller set is scanned but kept.
@@ -398,7 +414,7 @@ class JdbcTester:
                 st.probe_query = probe
                 status, reason = TestStatus.PASS, f"Authenticated and ran: {probe}"
                 if oauth and not headless and "OAuthRefreshToken" not in props:
-                    reason += " " + self._capture_refresh_token(driver_info, props, st)
+                    reason += " " + self._keep_signin_token(driver_info, props, st)
             else:
                 st.baseline_reason = f"{kind} error"
                 status = TestStatus.ERROR if infra else TestStatus.FAIL
@@ -431,10 +447,10 @@ class JdbcTester:
             what = f"{'missing' if case.mutation_type == MutationType.MISSING_PROPERTY else 'invalid'} {case.mutated_property}"
             if connected:
                 if (oauth and case.mutated_property in ("OAuthClientId", "OAuthClientSecret")
-                        and "OAuthRefreshToken" in props):
+                        and ("OAuthRefreshToken" in props or token_given)):
                     status = TestStatus.PASS
-                    reason = ("Accepted, but expected: with a refresh token present the driver "
-                              "refreshes without re-validating client credentials (not a security bug).")
+                    reason = ("Accepted, but expected: with a token from the sign-in present the "
+                              "driver does not re-validate client credentials (not a security bug).")
                 else:
                     status = TestStatus.FAIL
                     reason = f"SECURITY: authenticated with {what} and ran: {probe}"
@@ -462,24 +478,24 @@ class JdbcTester:
         logger.info(f"  [{status.value}] {case.label} ({elapsed:.0f}ms) — {reason}")
         return result
 
-    def _capture_refresh_token(self, driver_info: DriverInfo, props: dict[str, str],
+    def _keep_signin_token(self, driver_info: DriverInfo, props: dict[str, str],
                                st: _SchemeState) -> str:
-        """Call GetOAuthAccessToken (one more browser approval) and keep the refresh
-        token in memory for the CONTROL/mutation cases. Returns a note for the report."""
-        token = _read_refresh_token(props.get("OAuthSettingsLocation", ""))
+        """Keep the token from the VALID sign-in (memory only) for the CONTROL/mutation
+        cases. Never opens the browser again: one sign-in per run. Returns a note."""
+        cache = props.get("OAuthSettingsLocation", "")
+        token = _read_refresh_token(cache)
         if token:
             st.refresh_token = token
             return ("Read the refresh token from the VALID token cache (EncryptOAuthSettings=false); "
                     "CONTROL and mutation cases run headlessly with it and an empty token cache.")
-        spec = {**driver_spec(driver_info), "props": dict(props), "capture_refresh_token": True}
-        out = _run_worker(spec, self.interactive_timeout_s)
-        token = out.get("captured_refresh_token")
+        token = _read_access_token(cache)
         if token:
-            st.refresh_token = token
-            return ("Captured a refresh token via GetOAuthAccessToken; CONTROL and mutation "
-                    "cases run headlessly with it and an empty token cache.")
-        st.capture_error = sanitize(out.get("error"), props) or "no token returned"
-        return f"Could not capture a refresh token ({st.capture_error})."
+            st.access_token = token
+            return ("No refresh token was issued; CONTROL and mutation cases reuse the access "
+                    "token from the VALID sign-in (InitiateOAuth=OFF) with an empty token cache.")
+        st.capture_error = ("the VALID token cache holds no refresh or access token, and the "
+                            "tester does not open the browser a second time")
+        return f"Could not reuse the sign-in token ({st.capture_error})."
 
     def _valid_cache_path(self, driver_info: DriverInfo, case: TestCase,
                           props: dict[str, str] | None = None) -> str:
@@ -555,6 +571,19 @@ def _read_refresh_token(path: str) -> str:
     """Refresh token from an unencrypted CData OAuth settings file ('' if absent/encrypted)."""
     vals = _cache_values(path, ("oauthrefreshtoken", "refreshtoken"))
     return vals.get("oauthrefreshtoken") or vals.get("refreshtoken", "")
+
+
+def _read_access_token(path: str) -> str:
+    """Access token from an unencrypted CData OAuth settings file ('' if absent/encrypted)."""
+    vals = _cache_values(path, ("oauthaccesstoken", "accesstoken"))
+    return vals.get("oauthaccesstoken") or vals.get("accesstoken", "")
+
+
+def headless_creds(case: TestCase) -> bool:
+    """The user supplied a token or headless grant themselves (not one from a sign-in)."""
+    props = {k: v for k, v in case.connection_props.items()
+             if not (k == case.mutated_property == "OAuthAccessToken")}
+    return is_headless_oauth(case.auth_scheme, props)
 
 
 def _read_cache_tokens(path: str) -> dict[str, str]:
