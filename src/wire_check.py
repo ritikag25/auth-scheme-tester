@@ -21,6 +21,10 @@ Findings
   SECRET_IN_URL            High  A supplied secret appears in the request URL
   NO_UPFRONT_VALIDATION    Low   An authenticated request was sent although a credential was missing
   NOT_CHECKABLE (status)         Nothing reached the server, or no request carried a credential
+
+Transport: http first; a scheme that sends nothing over http (e.g. the driver insists on
+TLS) is retried over https with a throwaway self-signed certificate, which drivers accept
+with SSLServerCert=*. The key and certificate are deleted when the server stops.
 """
 from __future__ import annotations
 
@@ -61,14 +65,76 @@ class Capture:
     key_headers: dict[str, str] = field(default_factory=dict)
 
 
-class CaptureServer:
-    """Local HTTP server that records every request and answers 401."""
+def _self_signed(tmpdir: str) -> tuple[str, str]:
+    """Throwaway certificate for 127.0.0.1/localhost; files live in tmpdir only."""
+    import datetime
+    import ipaddress
+    import os
 
-    def __init__(self):
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "wire-check.localhost")])
+    now = datetime.datetime.now(datetime.timezone.utc)
+    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name)
+            .public_key(key.public_key()).serial_number(x509.random_serial_number())
+            .not_valid_before(now - datetime.timedelta(minutes=5))
+            .not_valid_after(now + datetime.timedelta(days=1))
+            .add_extension(x509.SubjectAlternativeName([
+                x509.DNSName("localhost"), x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]), critical=False)
+            .sign(key, hashes.SHA256()))
+    cert_path, key_path = os.path.join(tmpdir, "cert.pem"), os.path.join(tmpdir, "key.pem")
+    with open(cert_path, "wb") as f:
+        f.write(cert.public_bytes(serialization.Encoding.PEM))
+    with open(key_path, "wb") as f:
+        f.write(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                  serialization.NoEncryption()))
+    return cert_path, key_path
+
+
+class CaptureServer:
+    """Local HTTP(S) server that records every request and answers 401.
+
+    tls=True serves https with a throwaway self-signed certificate (drivers accept it with
+    SSLServerCert=*). tls_failures counts handshakes the client aborted (certificate
+    rejected); tls_on_plain counts TLS hellos that reached the plain-http server."""
+
+    def __init__(self, tls: bool = False):
+        import ssl
+        import tempfile
+
         self.captures: list[Capture] = []
+        self.tls_failures = 0
+        self.tls_on_plain = 0
+        self.tls = tls
+        self._tmp = None
         owner = self
 
         class _H(http.server.BaseHTTPRequestHandler):
+            def setup(self):
+                if isinstance(self.request, ssl.SSLSocket):
+                    self.request.settimeout(15)
+                    try:
+                        self.request.do_handshake()      # in the handler thread, not the accept loop
+                    except (ssl.SSLError, OSError):
+                        owner.tls_failures += 1
+                        raise
+                super().setup()
+
+            def handle_one_request(self):
+                if not owner.tls:
+                    try:
+                        if self.rfile.peek(1)[:1] == b"\x16":   # TLS record on the plain port
+                            owner.tls_on_plain += 1
+                            self.close_connection = True
+                            return
+                    except (AttributeError, OSError, ValueError):
+                        pass
+                super().handle_one_request()
+
             def _any(self):
                 owner.captures.append(Capture(
                     self.command, self.path, self.headers.get("Authorization"),
@@ -84,9 +150,25 @@ class CaptureServer:
             def log_message(self, *a):
                 pass
 
-        self._srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _H)
+        class _S(http.server.ThreadingHTTPServer):
+            daemon_threads = True
+
+            def handle_error(self, request, client_address):
+                pass                                     # aborted handshakes are expected
+
+        self._srv = _S(("127.0.0.1", 0), _H)
+        if tls:
+            self._tmp = tempfile.TemporaryDirectory(prefix="wirecheck_tls_")
+            ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            ctx.load_cert_chain(*_self_signed(self._tmp.name))
+            self._srv.socket = ctx.wrap_socket(self._srv.socket, server_side=True,
+                                               do_handshake_on_connect=False)
         self.port = self._srv.server_address[1]
-        self.url = f"http://127.0.0.1:{self.port}"
+        self.url = f"{'https' if tls else 'http'}://127.0.0.1:{self.port}"
+
+    def clear(self):
+        self.captures.clear()
+        self.tls_failures = self.tls_on_plain = 0
 
     def __enter__(self):
         threading.Thread(target=self._srv.serve_forever, daemon=True).start()
@@ -95,6 +177,8 @@ class CaptureServer:
     def __exit__(self, *exc):
         self._srv.shutdown()
         self._srv.server_close()
+        if self._tmp:
+            self._tmp.cleanup()                          # key + cert gone with the server
 
 
 def expected_kind(scheme: str, oauth: bool, override: dict[str, str] | None = None) -> str | None:
@@ -187,31 +271,73 @@ def judge(scheme: str, expected: str | None, creds: dict[str, str], captures: li
     return issues
 
 
-def run(driver_info, plan: list[dict], host_prop: str, timeout_s: int = 60, run_case=None) -> list[dict]:
+def _target(srv: CaptureServer, host_prop: str, base: dict) -> dict:
+    """Host props for this server; https also trusts the throwaway certificate."""
+    t = host_props(host_prop, srv.url, srv.port)
+    if srv.tls and not any(_n(k) == "sslservercert" for k in base):
+        t["SSLServerCert"] = "*"
+    return t
+
+
+def _nothing_note(tried: list[tuple[str, CaptureServer]]) -> str:
+    why = []
+    for name, s in tried:
+        if s.tls and s.tls_failures:
+            why.append("over https the driver aborted the TLS handshake (it rejected the self-signed "
+                       "certificate; SSLServerCert=* was set)")
+        elif not s.tls and s.tls_on_plain:
+            why.append("over http the driver opened TLS (it needs https)")
+    return ("The driver sent no HTTP request to the local server"
+            + (f": {'; '.join(why)}." if why else
+               f" over {' or '.join(n for n, _ in tried)}: it may call a fixed API host, ignore the "
+               "host property, or fail before connecting.")
+            + " Header not checked.")
+
+
+def run(driver_info, plan: list[dict], host_prop: str, timeout_s: int = 60, run_case=None,
+        transport: str = "auto") -> list[dict]:
     """plan: [{"scheme", "creds", "base", "expected"}]. Each case runs in its own worker
-    process (src/case_worker.py) against one shared capture server."""
+    process (src/case_worker.py) against shared capture servers.
+
+    transport: "http", "https", or "auto" (http first; a scheme that sends nothing over
+    http is retried over https, which is then used for its remaining cases)."""
+    from contextlib import ExitStack
+
     from .jdbc_tester import _run_worker, driver_spec, sanitize
     run_case = run_case or (lambda props: _run_worker(
         {**driver_spec(driver_info), "props": props, "discover": True}, timeout_s))
+    transport = (transport or "auto").lower()
+    order = {"http": ["http"], "https": ["https"]}.get(transport, ["http", "https"])
     out: list[dict] = []
-    with CaptureServer() as srv:
-        target = host_props(host_prop, srv.url, srv.port)
+    with ExitStack() as stack:
+        servers = {t: stack.enter_context(CaptureServer(tls=(t == "https"))) for t in order}
         for p in plan:
             scheme, creds, expected = p["scheme"], p["creds"], p["expected"]
+            base = p.get("base", {})
             auth = {"AuthScheme": scheme} if p.get("set_authscheme", True) else {}
             row: dict = {"scheme": scheme, "expected_header": expected or "no general rule (recorded only)"}
 
-            srv.captures.clear()
-            res = run_case({**p.get("base", {}), **creds, **auth, **target})
-            caps = list(srv.captures)
+            tried: list[tuple[str, CaptureServer]] = []
+            caps: list[Capture] = []
+            srv = None
+            for t in order:
+                srv = servers[t]
+                srv.clear()
+                res = run_case({**base, **creds, **auth, **_target(srv, host_prop, base)})
+                caps = list(srv.captures)
+                tried.append((t, srv))
+                if caps:
+                    break
+            row["transport"] = tried[-1][0]
             row["dummy"] = {**summarize(caps), "driver_error": (sanitize(res.get("error"), creds) or "")[:200]}
             if not caps:
+                row["transport"] = " then ".join(n for n, _ in tried)
                 row["status"] = "NOT_CHECKABLE"
-                row["note"] = ("The driver sent nothing to the local server: it may need https, use a "
-                               "fixed API host, or fail before connecting. Header not checked.")
+                row["note"] = _nothing_note(tried)
                 row["issues"] = []
                 out.append(row)
                 continue
+            target = _target(srv, host_prop, base)
             carried = any(c.auth or c.key_headers for c in caps) or any(
                 v in c.path for c in caps for v in creds.values() if len(v) >= 6)
             if expected != "none" and not carried:
@@ -226,9 +352,9 @@ def run(driver_info, plan: list[dict], host_prop: str, timeout_s: int = 60, run_
 
             missing = []
             for prop in [k for k in creds if _n(k) not in ("initiateoauth",)]:
-                srv.captures.clear()
+                srv.clear()
                 less = {k: v for k, v in creds.items() if k != prop}
-                res = run_case({**p.get("base", {}), **less, **auth, **target})
+                res = run_case({**base, **less, **auth, **target})
                 caps = list(srv.captures)
                 missing.append({"missing": prop, **summarize(caps),
                                 "driver_error": (sanitize(res.get("error"), creds) or "")[:200]})

@@ -131,5 +131,52 @@ class RunTests(unittest.TestCase):
         self.assertIn("AppName is required", row["note"])
 
 
+def https_only_driver(trust_any: bool):
+    """Fake driver that always speaks TLS. trust_any mimics SSLServerCert=* being honoured."""
+    import ssl
+    import time
+
+    def drive(props):
+        url = props["URL"].replace("http://", "https://")
+        ctx = ssl.create_default_context()
+        if trust_any and props.get("SSLServerCert") == "*":
+            ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
+        req = urllib.request.Request(url + "/api/me", headers={"Authorization": f"Bearer {props.get('PAT', 'null')}"})
+        try:
+            urllib.request.urlopen(req, timeout=5, context=ctx)
+        except Exception as e:  # noqa: BLE001
+            time.sleep(0.3)        # let the server thread record the aborted handshake
+            return {"connected": False, "error": str(e)[:120]}
+        return {"connected": True}
+    return drive
+
+
+class HttpsTests(unittest.TestCase):
+    PLAN = [{"scheme": "PAT", "creds": {"PAT": TOK}, "base": {}, "expected": "bearer"}]
+
+    def test_falls_back_to_https(self):
+        row = run(SimpleNamespace(), self.PLAN, "URL", run_case=https_only_driver(True))[0]
+        self.assertEqual((row["transport"], row["status"]), ("https", "WARN"))   # WARN: see last assert
+        self.assertIn("Bearer <", row["dummy"]["first"][0])
+        self.assertEqual(row["missing"][0]["requests"], 1)     # https reused for the MISSING case
+        self.assertEqual(row["issues"][0]["category"], "NO_UPFRONT_VALIDATION")   # sent "Bearer null"
+
+    def test_rejected_certificate_is_explained(self):
+        row = run(SimpleNamespace(), self.PLAN, "URL", run_case=https_only_driver(False))[0]
+        self.assertEqual((row["status"], row["transport"]), ("NOT_CHECKABLE", "http then https"))
+        self.assertIn("needs https", row["note"])
+        self.assertIn("rejected the self-signed certificate", row["note"])
+
+    def test_https_only_transport_and_cleanup(self):
+        from src.wire_check import CaptureServer
+        with CaptureServer(tls=True) as srv:
+            tmp = Path(srv._tmp.name)
+            self.assertTrue((tmp / "key.pem").exists())
+            self.assertTrue(srv.url.startswith("https://127.0.0.1:"))
+        self.assertFalse(tmp.exists())                          # key + cert removed with the server
+        row = run(SimpleNamespace(), self.PLAN, "URL", run_case=https_only_driver(True), transport="https")[0]
+        self.assertEqual(row["transport"], "https")
+
+
 if __name__ == "__main__":
     unittest.main()

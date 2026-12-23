@@ -234,9 +234,13 @@ records every request and answers 401:
 | CREDENTIAL_NOT_SENT | High | Header present but holds none of the supplied credentials (`Bearer null`) |
 | SECRET_IN_URL | High | A supplied secret appears in the request URL |
 | NO_UPFRONT_VALIDATION | Low | An authenticated request was sent although a credential was missing |
-| NOT_CHECKABLE | — | Nothing reached the server (https-only driver, fixed API host, lazy driver) or the driver stopped before sending a credential; the note says why |
+| NOT_CHECKABLE | — | Nothing reached the server (fixed API host, certificate rejected, lazy driver) or the driver stopped before sending a credential; the note says why |
 
 OAuth-family schemes are checked with `InitiateOAuth=OFF` and a dummy `OAuthAccessToken`.
+`transport="auto"` (default) tries http first and retries a scheme over https when nothing
+arrives (e.g. the driver insists on TLS). https uses a throwaway self-signed certificate for
+127.0.0.1/localhost, trusted via `SSLServerCert=*`; key and certificate are deleted when the
+check ends. Force one with `transport="http"` or `"https"`.
 Pass `url_prop` when the host property isn't one of URL, BaseURL, ServerURL, InstanceURL,
 Server or Host, and `base_props` for anything the driver asks for before authenticating.
 The JSON report is saved under `results/`.

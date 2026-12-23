@@ -911,7 +911,7 @@ def find_1password_items(products: list[str] | None = None, query: str = "") -> 
 
 @mcp.tool()
 def wire_check(driver_id: str, schemes: str = "all", url_prop: str = "",
-               base_props: str = "{}", timeout_s: int = 60) -> str:
+               base_props: str = "{}", timeout_s: int = 60, transport: str = "auto") -> str:
     """
     Check which auth header the driver actually SENDS for each scheme. Driver logs mask the
     whole header (even Basic/Bearer), so this points the driver's host property at a local
@@ -926,8 +926,11 @@ def wire_check(driver_id: str, schemes: str = "all", url_prop: str = "",
     url_prop   — the property holding the host (default: first of URL, BaseURL, ServerURL,
                  InstanceURL, Server, Host the driver has). Server/Host also get Port.
     base_props — extra non-credential props, flat or per scheme ('{"*":{...},"Basic":{...}}').
+    transport  — "auto" (default: http, then https for schemes that sent nothing), "http"
+                 or "https". https uses a throwaway self-signed certificate and SSLServerCert=*.
     OAuth-family schemes are checked with InitiateOAuth=OFF and a dummy OAuthAccessToken.
-    Drivers that need https or call a fixed API host are reported NOT_CHECKABLE.
+    Drivers that call a fixed API host, or reject the certificate, are reported NOT_CHECKABLE
+    with the reason.
     """
     d = _drivers.get(driver_id)
     if not d:
@@ -967,7 +970,9 @@ def wire_check(driver_id: str, schemes: str = "all", url_prop: str = "",
         plan.append({"scheme": sc, "creds": creds, "base": b, "set_authscheme": bool(sc),
                      "expected": _wire.expected_kind(sc, oauth, override)})
 
-    rows = _wire.run(d, plan, host, timeout_s)
+    if transport.lower() not in ("auto", "http", "https"):
+        return json.dumps({"error": "transport must be auto, http or https"})
+    rows = _wire.run(d, plan, host, timeout_s, transport=transport)
     report = {"driver": {"class": d.driver_class, "version": d.driver_version}, "host_property": host,
               "results": rows, "skipped": skipped or None}
     path = ROOT / "results" / f"wire_check_{d.jdbc_url_prefix}_{datetime.datetime.now():%Y%m%d_%H%M%S}.json"
