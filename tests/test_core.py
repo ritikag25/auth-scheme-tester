@@ -171,7 +171,9 @@ class GenericSchemeTests(unittest.TestCase):
 class AddressPropTests(unittest.TestCase):
     def test_address_props_not_mutated(self):
         from src.test_generator import is_address
-        for p in ("RoleId", "Domain", "AccountId", "Server", "URL"):
+        # AzureTenant is optional routing on AzureAD (Microsoft falls back to the token's
+        # tenant), so a missing value connecting is not an auth bypass.
+        for p in ("RoleId", "Domain", "AccountId", "Server", "URL", "AzureTenant", "TenantId"):
             self.assertTrue(is_address(p), p)
         for p in ("User", "Password", "ApplicationToken", "APIToken"):
             self.assertFalse(is_address(p), p)

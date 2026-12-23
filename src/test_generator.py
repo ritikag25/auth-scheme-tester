@@ -58,7 +58,7 @@ _NO_CREDENTIAL_SCHEMES = frozenset({"none", "anonymous", "azuremsi"})
 # every case but never mutated: a wrong value there tests routing, not authentication.
 _ADDRESS = frozenset({
     "server", "host", "port", "database", "accountid", "account", "domain", "tenant",
-    "companyid", "subdomain", "url", "baseurl", "instanceurl", "shopurl", "siteurl",
+    "azuretenant", "tenantid", "companyid", "subdomain", "url", "baseurl", "instanceurl", "shopurl", "siteurl",
     "serverurl", "endpoint", "projectid", "datasetid", "propertyid", "roleid", "locationid",
 })
 
