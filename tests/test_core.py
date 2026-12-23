@@ -171,12 +171,32 @@ class GenericSchemeTests(unittest.TestCase):
 class AddressPropTests(unittest.TestCase):
     def test_address_props_not_mutated(self):
         from src.test_generator import is_address
-        # AzureTenant is optional routing on AzureAD (Microsoft falls back to the token's
-        # tenant), so a missing value connecting is not an auth bypass.
         for p in ("RoleId", "Domain", "AccountId", "Server", "URL", "AzureTenant", "TenantId"):
             self.assertTrue(is_address(p), p)
         for p in ("User", "Password", "ApplicationToken", "APIToken"):
             self.assertFalse(is_address(p), p)
+
+    def test_tenant_depends_on_scheme(self):
+        # Delegated AzureAD infers the tenant from the signed-in user, so it only routes;
+        # app-only schemes have no user and require it.
+        from src.test_generator import is_address
+        self.assertTrue(is_address("AzureTenant", "AzureAD"))
+        for sc in ("AzureServicePrincipal", "AzureServicePrincipalCert", "AzureMSI"):
+            self.assertFalse(is_address("AzureTenant", sc), sc)
+        self.assertTrue(is_address("Server", "AzureServicePrincipal"))
+
+    def test_generator_mutates_tenant_only_for_app_only(self):
+        d = _driver(["AzureAD", "AzureServicePrincipal"])
+        cases = TestGenerator().generate(d, {
+            "AzureAD": {"AzureTenant": "t"},
+            "AzureServicePrincipal": {"AzureTenant": "t", "OAuthClientId": "c", "OAuthClientSecret": "s"},
+        })
+        mutated = {}
+        for c in cases:
+            if c.mutated_property:
+                mutated.setdefault(c.auth_scheme, set()).add(c.mutated_property)
+        self.assertNotIn("AzureAD", mutated)
+        self.assertEqual(mutated["AzureServicePrincipal"], {"AzureTenant", "OAuthClientId", "OAuthClientSecret"})
 
 
 class GeneratorTests(unittest.TestCase):

@@ -656,9 +656,9 @@ def run_tests(
             scoped.setdefault(k, v)     # explicit base_props win over the connection string
         conn_trace[sch] = {"source": "connection string",
                            "tested (missing/invalid)": [k for k in cred_part
-                                                        if not is_structural(k) and not _never_mutated_address(k)],
+                                                        if not is_structural(k) and not _never_mutated_address(k, sch)],
                            "sent unchanged": sorted(settings) + [k for k in cred_part
-                                                                 if is_structural(k) or _never_mutated_address(k)]}
+                                                                 if is_structural(k) or _never_mutated_address(k, sch)]}
     if conn_by_scheme and schemes.strip().lower() == "all" and not op_item_names:
         # A connection string only covers the schemes it names.
         scheme_list = [sc for sc in scheme_list if sc.lower() in {k.lower() for k in conn_by_scheme}]
@@ -736,7 +736,7 @@ def run_tests(
                                   "name it in schemes to test it")
                 scheme_list.remove(sc)
             elif sc in skip_reasons or not [k for k in creds_by_scheme.get(sc, {})
-                                            if not is_structural(k) and not op_mapping.is_address(k)]:
+                                            if not is_structural(k) and not op_mapping.is_address(k, sc)]:
                 not_tested[sc] = skip_reasons.pop(sc, "no credentials available")
                 scheme_list.remove(sc)
             elif _missing_scheme_specific(sc, creds_by_scheme.get(sc, {})):

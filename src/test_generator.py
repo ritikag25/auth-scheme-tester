@@ -63,8 +63,19 @@ _ADDRESS = frozenset({
 })
 
 
-def is_address(prop: str) -> bool:
-    return re.sub(r"[^a-z0-9]", "", prop.lower()) in _ADDRESS
+# The tenant only routes a delegated sign-in (the signed-in user implies it), but app-only
+# schemes have no user, so there it is a required credential and gets Missing/Invalid cases.
+_APP_ONLY_SCHEMES = frozenset({"azureserviceprincipal", "azureserviceprincipalcert", "azuremsi"})
+_TENANT_PROPS = frozenset({"tenant", "azuretenant", "tenantid"})
+
+
+def is_address(prop: str, scheme: str | None = None) -> bool:
+    """True for props sent on every case but never mutated. Pass scheme when it matters:
+    without one the tenant counts as an address (e.g. when mapping it from 1Password)."""
+    p = re.sub(r"[^a-z0-9]", "", prop.lower())
+    if scheme and p in _TENANT_PROPS and scheme.lower() in _APP_ONLY_SCHEMES:
+        return False
+    return p in _ADDRESS
 
 
 def is_structural(prop: str) -> bool:
@@ -138,7 +149,7 @@ class TestGenerator:
                     cases.append(case("Control (valid, empty token cache)", MutationType.CONTROL,
                                       dict(props), expected=ExpectedOutcome.PASS))
 
-                targets = [k for k in creds if not is_structural(k) and not is_address(k)]
+                targets = [k for k in creds if not is_structural(k) and not is_address(k, scheme)]
                 for prop in targets:
                     p = dict(props)
                     p.pop(prop, None)
